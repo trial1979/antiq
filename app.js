@@ -5,6 +5,18 @@ const translations = {
     priceTitle: "Szacowana cena rynkowa",
     historyTitle: "Historia i analiza stylu",
     analyzing: "Analizowanie antyku przez Antiq AI...",
+    copyBtn: "📋 Kopiuj opis",
+    copiedBtn: "✅ Skopiowano",
+    downloadBtn: "⬇️ Pobierz .txt",
+    copiedMsg: "Opis skopiowany do schowka.",
+    downloadedMsg: "Pobrano raport .txt.",
+    nothingToExport: "Brak gotowego opisu do wyeksportowania.",
+    copyError: "Nie udało się skopiować do schowka.",
+    defaultName: "Przedmiot antyczny",
+    defaultPrice: "Do wyceny indywidualnej",
+    defaultHistory: "Brak opisu historii.",
+    errorTitle: "Błąd analizy rzeczoznawcy",
+    errorPrefix: "Szczegóły błędu: ",
   },
   en: {
     scanPrompt: "Capture & Explore with Antiq",
@@ -12,21 +24,38 @@ const translations = {
     priceTitle: "Estimated Market Value",
     historyTitle: "History & Style Analysis",
     analyzing: "Analyzing antique via Antiq AI...",
+    copyBtn: "📋 Copy description",
+    copiedBtn: "✅ Copied",
+    downloadBtn: "⬇️ Download .txt",
+    copiedMsg: "Description copied to clipboard.",
+    downloadedMsg: "Downloaded .txt report.",
+    nothingToExport: "No completed analysis available to export.",
+    copyError: "Could not copy to clipboard.",
+    defaultName: "Antique object",
+    defaultPrice: "Requires individual appraisal",
+    defaultHistory: "No history analysis available.",
+    errorTitle: "Appraiser analysis error",
+    errorPrefix: "Error details: ",
   },
 };
 
 let currentLang =
   localStorage.getItem("app_lang") ||
-  (navigator.language.startsWith("pl") ? "pl" : "en");
+  (navigator.language && navigator.language.startsWith("pl") ? "pl" : "en");
+
+let lastAnalysisResult = null;
 
 document.addEventListener("DOMContentLoaded", () => {
-  document.getElementById("lang-select").value = currentLang;
+  const langSelect = document.getElementById("lang-select");
+  if (langSelect) {
+    langSelect.value = currentLang;
+  }
   applyLanguageTexts();
 });
 
 function changeLanguage(lang) {
-  currentLang = lang;
-  localStorage.setItem("app_lang", lang);
+  currentLang = lang === "en" ? "en" : "pl";
+  localStorage.setItem("app_lang", currentLang);
   applyLanguageTexts();
 }
 
@@ -36,6 +65,15 @@ function applyLanguageTexts() {
   document.getElementById("ui-title-label").innerText = t.aboutTitle;
   document.getElementById("ui-price-label").innerText = t.priceTitle;
   document.getElementById("ui-history-label").innerText = t.historyTitle;
+  document.getElementById("btn-copy").innerText = t.copyBtn;
+  document.getElementById("btn-download").innerText = t.downloadBtn;
+}
+
+function setExportStatus(message) {
+  const statusEl = document.getElementById("export-status");
+  if (statusEl) {
+    statusEl.innerText = message || "";
+  }
 }
 
 // Zmniejsza zdjęcie (maks. 1500 px po dłuższym boku) i zamienia na JPEG.
@@ -45,9 +83,10 @@ function resizeImage(dataUrl, maxSize = 1500) {
     img.onload = () => {
       const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
       const canvas = document.createElement("canvas");
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       resolve(canvas.toDataURL("image/jpeg", 0.85));
     };
     img.onerror = () => reject(new Error("Nie udało się wczytać zdjęcia."));
@@ -57,12 +96,15 @@ function resizeImage(dataUrl, maxSize = 1500) {
 
 // Główna funkcja obsługi wyboru/zrobienia zdjęcia
 async function handleImageSelection(event) {
-  const file = event.target.files[0];
+  const file = event.target.files && event.target.files[0];
   if (!file) return;
 
   const reader = new FileReader();
   reader.onload = async function (e) {
     const t = translations[currentLang];
+    lastAnalysisResult = null;
+    setExportStatus("");
+
     document.getElementById("results-section").style.display = "block";
     document.getElementById("res-name").innerText = t.analyzing;
     document.getElementById("res-price").innerText = "⏳ ...";
@@ -73,20 +115,26 @@ async function handleImageSelection(event) {
       document.getElementById("image-preview").src = base64Image;
 
       const result = await analyzeImageWithAI(base64Image);
+      const normalized = {
+        nazwa: (result.nazwa || t.defaultName).trim(),
+        cena: (result.cena || t.defaultPrice).trim(),
+        historia: (result.historia || t.defaultHistory).trim(),
+        lang: currentLang,
+        timestamp: new Date().toISOString(),
+      };
 
-      document.getElementById("res-name").innerText =
-        result.nazwa || "Przedmiot antyczny";
-      document.getElementById("res-price").innerText =
-        result.cena || "Do wyceny indywidualnej";
-      document.getElementById("res-history").innerText =
-        result.historia || "Brak opisu historii.";
+      lastAnalysisResult = normalized;
+
+      document.getElementById("res-name").innerText = normalized.nazwa;
+      document.getElementById("res-price").innerText = normalized.cena;
+      document.getElementById("res-history").innerText = normalized.historia;
     } catch (error) {
       console.error("Błąd podczas analizy:", error);
-      document.getElementById("res-name").innerText =
-        "Błąd analizy rzeczoznawcy";
+      lastAnalysisResult = null;
+      document.getElementById("res-name").innerText = t.errorTitle;
       document.getElementById("res-price").innerText = "—";
       document.getElementById("res-history").innerText =
-        "Szczegóły błędu: " + error.message;
+        t.errorPrefix + (error && error.message ? error.message : String(error));
     }
   };
   reader.readAsDataURL(file);
@@ -94,15 +142,29 @@ async function handleImageSelection(event) {
   event.target.value = "";
 }
 
-// Komunikacja z Twoim bezpiecznym Cloudflare Workerem
+function getApiEndpoint() {
+  if (
+    typeof window !== "undefined" &&
+    window.ANTIQ_CONFIG &&
+    typeof window.ANTIQ_CONFIG.apiUrl === "string" &&
+    window.ANTIQ_CONFIG.apiUrl.trim()
+  ) {
+    return window.ANTIQ_CONFIG.apiUrl.trim();
+  }
+  return "/api/analyze";
+}
+
+// Komunikacja z backendem Antiq (/api/analyze lub skonfigurowanym endpointem)
 async function analyzeImageWithAI(base64Image) {
-  const mimeType = base64Image.split(";")[0].split(":")[1];
+  const mimeType = base64Image.split(";")[0].split(":")[1] || "image/jpeg";
   const base64Data = base64Image.split(",")[1];
 
   const languagePrompt =
-    currentLang === "pl" ? "Odpowiedz w języku polskim." : "Answer in English.";
+    currentLang === "pl"
+      ? "Odpowiedz wyłącznie w języku polskim."
+      : "Answer exclusively in English.";
 
-  const systemPrompt = `Jesteś wybitnym rzeczoznawcą i ekspertem ds. antyków, dzieł sztuki oraz osobliwości. 
+  const systemPrompt = `Jesteś wybitnym rzeczoznawcą i ekspertem ds. antyków, dzieł sztuki oraz osobliwości.
 Twoje analizy są niezwykle precyzyjne, eleganckie i dostojne.
 ${languagePrompt}
 
@@ -113,10 +175,7 @@ Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON (bez bloków kodowych typ
   "historia": "Ekspercka analiza rzeczoznawcy: materiał, technika wykonania, cechy stylu, patyna, ocena rzadkości i unikalne detale."
 }`;
 
-  // TUTAJ WKLEJ SWÓJ ADRES URL Z CLOUDFLARE WORKERS (gdy go utworzysz):
-  const WORKER_URL = "https://twoj-skrypt.twojanazwa.workers.dev";
-
-  const response = await fetch(WORKER_URL, {
+  const response = await fetch(getApiEndpoint(), {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -137,7 +196,10 @@ Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON (bez bloków kodowych typ
             },
             {
               type: "text",
-              text: "Dokonaj eksperckiej ekspertyzy i wyceny tego antyku.",
+              text:
+                currentLang === "pl"
+                  ? "Dokonaj eksperckiej ekspertyzy i wyceny tego antyku po polsku."
+                  : "Provide an expert appraisal and historical/style analysis of this antique in English.",
             },
           ],
         },
@@ -145,20 +207,28 @@ Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON (bez bloków kodowych typ
     }),
   });
 
-  const responseData = await response.json();
+  const rawBody = await response.text();
+  let responseData;
+  try {
+    responseData = JSON.parse(rawBody);
+  } catch (e) {
+    throw new Error(
+      `Niepoprawna odpowiedź serwera (HTTP ${response.status}): ${rawBody.slice(0, 200)}`
+    );
+  }
 
   if (!response.ok) {
     throw new Error(
       responseData.error?.message ||
         responseData.message ||
-        `Błąd API HTTP ${response.status}`,
+        `Błąd API HTTP ${response.status}`
     );
   }
 
   let textResponse = "";
   if (responseData.content && Array.isArray(responseData.content)) {
     const textBlock = responseData.content.find(
-      (block) => block.type === "text",
+      (block) => block.type === "text"
     );
     if (textBlock && textBlock.text) {
       textResponse = textBlock.text;
@@ -169,8 +239,8 @@ Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON (bez bloków kodowych typ
     throw new Error("API nie zwróciło odpowiedzi tekstowej.");
   }
 
-  let cleanedText = textResponse
-    .replace(/```json/g, "")
+  const cleanedText = textResponse
+    .replace(/```json/gi, "")
     .replace(/```/g, "")
     .trim();
 
@@ -179,7 +249,7 @@ Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON (bez bloków kodowych typ
 
   if (start === -1 || end === -1) {
     throw new Error(
-      "Odpowiedź nie zawiera poprawnego JSON-a. Surowy tekst: " + textResponse,
+      "Odpowiedź nie zawiera poprawnego JSON-a. Surowy tekst: " + textResponse
     );
   }
 
@@ -190,22 +260,131 @@ Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON (bez bloków kodowych typ
   } catch (parseError) {
     console.warn("Uruchamiam parsowanie awaryjne...");
 
-    try {
-      const nazwaMatch = jsonString.match(/"nazwa"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-      const cenaMatch = jsonString.match(/"cena"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-      const historiaMatch = jsonString.match(
-        /"historia"\s*:\s*"((?:[^"\\]|\\.)*)"/,
-      );
+    const nazwaMatch = jsonString.match(/"nazwa"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+    const cenaMatch = jsonString.match(/"cena"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+    const historiaMatch = jsonString.match(
+      /"historia"\s*:\s*"((?:[^"\\]|\\.)*)"/
+    );
 
-      if (nazwaMatch && cenaMatch && historiaMatch) {
-        return {
-          nazwa: nazwaMatch[1].replace(/\\"/g, '"'),
-          cena: cenaMatch[1].replace(/\\"/g, '"'),
-          historia: historiaMatch[1].replace(/\\"/g, '"').replace(/\\n/g, "\n"),
-        };
-      }
-    } catch (e) {}
+    if (nazwaMatch && cenaMatch && historiaMatch) {
+      return {
+        nazwa: nazwaMatch[1].replace(/\\"/g, '"').replace(/\\n/g, "\n"),
+        cena: cenaMatch[1].replace(/\\"/g, '"').replace(/\\n/g, "\n"),
+        historia: historiaMatch[1].replace(/\\"/g, '"').replace(/\\n/g, "\n"),
+      };
+    }
 
     throw new Error("Błąd parsowania JSON-a: " + parseError.message);
   }
+}
+
+function formatAnalysisForExport(data) {
+  const lang = data.lang === "en" ? "en" : "pl";
+  const t = translations[lang];
+  const dateFormatted = new Date(data.timestamp || Date.now()).toLocaleString(
+    lang === "pl" ? "pl-PL" : "en-GB"
+  );
+
+  if (lang === "en") {
+    return [
+      "ANTIQ — AI ANTIQUE APPRAISAL",
+      `Date: ${dateFormatted}`,
+      "",
+      `${t.aboutTitle}:`,
+      data.nazwa,
+      "",
+      `${t.priceTitle}:`,
+      data.cena,
+      "",
+      `${t.historyTitle}:`,
+      data.historia,
+      "",
+    ].join("\n");
+  }
+
+  return [
+    "ANTIQ — EKSPERTYZA ANTYKU AI",
+    `Data: ${dateFormatted}`,
+    "",
+    `${t.aboutTitle}:`,
+    data.nazwa,
+    "",
+    `${t.priceTitle}:`,
+    data.cena,
+    "",
+    `${t.historyTitle}:`,
+    data.historia,
+    "",
+  ].join("\n");
+}
+
+async function copyAnalysisText() {
+  const t = translations[currentLang];
+  if (!lastAnalysisResult) {
+    setExportStatus(t.nothingToExport);
+    return;
+  }
+
+  const textToCopy = formatAnalysisForExport(lastAnalysisResult);
+  const copyBtn = document.getElementById("btn-copy");
+
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(textToCopy);
+    } else {
+      const textarea = document.createElement("textarea");
+      textarea.value = textToCopy;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "absolute";
+      textarea.style.left = "-9999px";
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand("copy");
+      document.body.removeChild(textarea);
+    }
+
+    copyBtn.innerText = t.copiedBtn;
+    setExportStatus(t.copiedMsg);
+    setTimeout(() => {
+      copyBtn.innerText = translations[currentLang].copyBtn;
+    }, 2000);
+  } catch (err) {
+    console.error("Błąd kopiowania:", err);
+    setExportStatus(t.copyError);
+  }
+}
+
+function sanitizeFilenamePart(str) {
+  return (
+    (str || "antiq-ekspertyza")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 40) || "antiq-ekspertyza"
+  );
+}
+
+function downloadAnalysisTxt() {
+  const t = translations[currentLang];
+  if (!lastAnalysisResult) {
+    setExportStatus(t.nothingToExport);
+    return;
+  }
+
+  const content = formatAnalysisForExport(lastAnalysisResult);
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+
+  const safeName = sanitizeFilenamePart(lastAnalysisResult.nazwa);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `antiq-${safeName}.txt`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+  setExportStatus(t.downloadedMsg);
 }

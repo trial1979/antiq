@@ -1,0 +1,9 @@
+name = "antiq-worker"
+main = "worker.js"
+compatibility_date = "2026-06-01"
+
+[vars]
+ANTHROPIC_MODEL = "claude-sonnet-5-5"
+
+[ai]
+binding = "AI"
