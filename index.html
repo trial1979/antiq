@@ -30,19 +30,6 @@
             <p class="scanner-text" id="ui-scan-prompt">Fotografuj i eksploruj z Antiq</p>
             <input type="file" id="file-input" accept="image/*" capture="environment" style="display: none;" onchange="handleImageSelection(event)">
         </div>
-        <div class="upload-secondary">
-            <button type="button" class="btn-secondary" onclick="document.getElementById('gallery-input').click()">
-                🖼️ Wybierz z galerii / pliku
-            </button>
-            <input
-                type="file"
-                id="gallery-input"
-                accept="image/*"
-                style="display: none;"
-                onchange="handleImageSelection(event)"
-            >
-        </div>
-            
 
         <!-- Sekcja wyników -->
         <div id="results-section" style="display: none;">

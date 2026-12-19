@@ -15,14 +15,12 @@ function extractText(apiData) {
 }
 
 function normalizeMaxTokens(rawMaxTokens) {
-  const defaultTokens = 2000;
+  const defaultTokens = 900;
   const minTokens = 256;
-  const maxTokens = 2500;
-
+  const maxTokens = 1500;
   if (typeof rawMaxTokens !== "number" || !Number.isFinite(rawMaxTokens)) {
     return defaultTokens;
   }
-
   return Math.min(Math.max(Math.round(rawMaxTokens), minTokens), maxTokens);
 }
 
@@ -84,11 +82,9 @@ export default {
         (typeof body.model === "string" && body.model) ||
         "claude-sonnet-5-5";
 
-      const safeMaxTokens = normalizeMaxTokens(body.max_tokens);
-
       const payload = {
         model,
-        max_tokens: safeMaxTokens,
+        max_tokens: normalizeMaxTokens(body.max_tokens),
         messages,
       };
 
@@ -113,7 +109,7 @@ export default {
           (data && data.error && data.error.message) ||
           `Błąd API Anthropic (${anthropicResponse.status})`;
         return new Response(JSON.stringify({ error: { message } }), {
-          status: anthropResponse.status,
+          status: anthropicResponse.status,
           headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" },
         });
       }
