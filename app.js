@@ -76,8 +76,8 @@ function setExportStatus(message) {
   }
 }
 
-// Zmniejsza zdjęcie (maks. 1500 px po dłuższym boku) i zamienia na JPEG.
-function resizeImage(dataUrl, maxSize = 1500) {
+// Zmniejsza zdjęcie (maks. 1024 px po dłuższym boku) i zamienia na JPEG.
+function resizeImage(dataUrl, maxSize = 1024) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
@@ -87,7 +87,7 @@ function resizeImage(dataUrl, maxSize = 1500) {
       canvas.height = Math.max(1, Math.round(img.height * scale));
       const ctx = canvas.getContext("2d");
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL("image/jpeg", 0.85));
+      resolve(canvas.toDataURL("image/jpeg", 0.8));
     };
     img.onerror = () => reject(new Error("Nie udało się wczytać zdjęcia."));
     img.src = dataUrl;
