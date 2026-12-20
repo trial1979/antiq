@@ -73,15 +73,15 @@ header {
     background: rgba(255, 255, 255, 0.03);
     border: 1.5px dashed var(--gold-primary);
     border-radius: 20px;
-    padding: 35px 20px;
+    padding: 30px 20px 24px;
     text-align: center;
     margin-bottom: 25px;
-    cursor: pointer;
     transition: all 0.3s ease;
 }
 
-.scanner-box:hover {
-    background: rgba(212, 175, 55, 0.08);
+.scanner-box.is-dragover {
+    background: rgba(212, 175, 55, 0.14);
+    border-style: solid;
 }
 
 .scanner-frame {
@@ -104,6 +104,44 @@ header {
     font-weight: 500;
     letter-spacing: 0.5px;
     color: var(--card-ivory);
+    margin: 0 0 18px 0;
+}
+
+.scan-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.btn-scan {
+    background-color: var(--gold-primary);
+    color: var(--bg-emerald);
+    border: 1px solid var(--gold-primary);
+    border-radius: 12px;
+    padding: 12px 10px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-scan:hover {
+    filter: brightness(1.06);
+}
+
+.btn-scan-secondary {
+    background-color: transparent;
+    color: var(--gold-primary);
+}
+
+.btn-scan-secondary:hover {
+    background-color: rgba(212, 175, 55, 0.12);
+}
+
+.scanner-hint {
+    font-size: 11px;
+    color: rgba(249, 246, 240, 0.55);
     margin: 0;
 }
 

@@ -1,6 +1,10 @@
 const translations = {
   pl: {
     scanPrompt: "Fotografuj i eksploruj z Antiq",
+    cameraBtn: "📷 Zrób zdjęcie",
+    galleryBtn: "🖼️ Galeria / dysk",
+    scanHint: "Lub przeciągnij i upuść zdjęcie tutaj",
+    invalidFile: "Wybierz plik graficzny (JPG, PNG, WEBP).",
     aboutTitle: "O przedmiocie",
     priceTitle: "Szacowana cena rynkowa",
     historyTitle: "Historia i analiza stylu",
@@ -20,6 +24,10 @@ const translations = {
   },
   en: {
     scanPrompt: "Capture & Explore with Antiq",
+    cameraBtn: "📷 Take photo",
+    galleryBtn: "🖼️ Gallery / disk",
+    scanHint: "Or drag and drop an image here",
+    invalidFile: "Please select an image file (JPG, PNG, WEBP).",
     aboutTitle: "About Item",
     priceTitle: "Estimated Market Value",
     historyTitle: "History & Style Analysis",
@@ -51,6 +59,7 @@ document.addEventListener("DOMContentLoaded", () => {
     langSelect.value = currentLang;
   }
   applyLanguageTexts();
+  setupDragAndDrop();
 });
 
 function changeLanguage(lang) {
@@ -62,6 +71,9 @@ function changeLanguage(lang) {
 function applyLanguageTexts() {
   const t = translations[currentLang];
   document.getElementById("ui-scan-prompt").innerText = t.scanPrompt;
+  document.getElementById("btn-camera").innerText = t.cameraBtn;
+  document.getElementById("btn-gallery").innerText = t.galleryBtn;
+  document.getElementById("ui-scan-hint").innerText = t.scanHint;
   document.getElementById("ui-title-label").innerText = t.aboutTitle;
   document.getElementById("ui-price-label").innerText = t.priceTitle;
   document.getElementById("ui-history-label").innerText = t.historyTitle;
@@ -74,6 +86,29 @@ function setExportStatus(message) {
   if (statusEl) {
     statusEl.innerText = message || "";
   }
+}
+
+function setupDragAndDrop() {
+  const scannerBox = document.getElementById("scanner-box");
+  if (!scannerBox) return;
+
+  scannerBox.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    scannerBox.classList.add("is-dragover");
+  });
+
+  scannerBox.addEventListener("dragleave", () => {
+    scannerBox.classList.remove("is-dragover");
+  });
+
+  scannerBox.addEventListener("drop", (event) => {
+    event.preventDefault();
+    scannerBox.classList.remove("is-dragover");
+    const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+    if (file) {
+      processImageFile(file);
+    }
+  });
 }
 
 // Zmniejsza zdjęcie (maks. 1024 px po dłuższym boku) i zamienia na JPEG.
@@ -94,14 +129,26 @@ function resizeImage(dataUrl, maxSize = 1024) {
   });
 }
 
-// Główna funkcja obsługi wyboru/zrobienia zdjęcia
-async function handleImageSelection(event) {
+// Obsługa wyboru pliku z inputów (aparat lub galeria/dysk)
+function handleImageSelection(event) {
   const file = event.target.files && event.target.files[0];
-  if (!file) return;
+  if (file) {
+    processImageFile(file);
+  }
+  event.target.value = "";
+}
+
+// Wspólna funkcja przetwarzania i analizy zdjęcia
+function processImageFile(file) {
+  const t = translations[currentLang];
+
+  if (!file.type || !file.type.startsWith("image/")) {
+    alert(t.invalidFile);
+    return;
+  }
 
   const reader = new FileReader();
   reader.onload = async function (e) {
-    const t = translations[currentLang];
     lastAnalysisResult = null;
     setExportStatus("");
 
@@ -138,8 +185,6 @@ async function handleImageSelection(event) {
     }
   };
   reader.readAsDataURL(file);
-
-  event.target.value = "";
 }
 
 function getApiEndpoint() {

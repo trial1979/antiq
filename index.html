@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Antiq – AI Antique Identifier</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏛️</text></svg>">
-    <link rel="stylesheet" href="style.css?v=2.1">
+    <link rel="stylesheet" href="style.css?v=2.2">
 </head>
 <body>
 
@@ -22,13 +22,37 @@
             </select>
         </header>
 
-        <!-- Wizjer / Przycisk skanowania -->
-        <div class="scanner-box" onclick="document.getElementById('file-input').click()">
+        <!-- Wizjer / Wybór zdjęcia (aparat lub galeria/dysk) -->
+        <div class="scanner-box" id="scanner-box">
             <div class="scanner-frame">
                 <span class="scanner-icon">🏛️</span>
             </div>
             <p class="scanner-text" id="ui-scan-prompt">Fotografuj i eksploruj z Antiq</p>
-            <input type="file" id="file-input" accept="image/*" capture="environment" style="display: none;" onchange="handleImageSelection(event)">
+
+            <div class="scan-actions">
+                <button
+                    type="button"
+                    class="btn-scan"
+                    id="btn-camera"
+                    onclick="document.getElementById('file-input-camera').click()"
+                >
+                    📷 Zrób zdjęcie
+                </button>
+                <button
+                    type="button"
+                    class="btn-scan btn-scan-secondary"
+                    id="btn-gallery"
+                    onclick="document.getElementById('file-input-gallery').click()"
+                >
+                    🖼️ Galeria / dysk
+                </button>
+            </div>
+
+            <p class="scanner-hint" id="ui-scan-hint">Lub przeciągnij i upuść zdjęcie tutaj</p>
+
+            <!-- Ukryte inputy -->
+            <input type="file" id="file-input-camera" accept="image/*" capture="environment" style="display: none;" onchange="handleImageSelection(event)">
+            <input type="file" id="file-input-gallery" accept="image/*" style="display: none;" onchange="handleImageSelection(event)">
         </div>
 
         <!-- Sekcja wyników -->
@@ -64,6 +88,6 @@
     </div>
 
     <script src="config.js?v=1797363003"></script>
-    <script src="app.js?v=1797363003"></script>
+    <script src="app.js?v=1797363004"></script>
 </body>
 </html>
