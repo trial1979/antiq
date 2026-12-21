@@ -104,7 +104,10 @@ function setupDragAndDrop() {
   scannerBox.addEventListener("drop", (event) => {
     event.preventDefault();
     scannerBox.classList.remove("is-dragover");
-    const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+    const file =
+      event.dataTransfer &&
+      event.dataTransfer.files &&
+      event.dataTransfer.files[0];
     if (file) {
       processImageFile(file);
     }
@@ -181,7 +184,8 @@ function processImageFile(file) {
       document.getElementById("res-name").innerText = t.errorTitle;
       document.getElementById("res-price").innerText = "—";
       document.getElementById("res-history").innerText =
-        t.errorPrefix + (error && error.message ? error.message : String(error));
+        t.errorPrefix +
+        (error && error.message ? error.message : String(error));
     }
   };
   reader.readAsDataURL(file);
@@ -210,14 +214,14 @@ async function analyzeImageWithAI(base64Image) {
       : "Answer exclusively in English.";
 
   const systemPrompt = `Jesteś wybitnym rzeczoznawcą i ekspertem ds. antyków, dzieł sztuki oraz osobliwości.
-Twoje analizy są niezwykle precyzyjne, eleganckie i dostojne.
+Twoje analizy są precyzyjne, eleganckie i zwięzłe.
 ${languagePrompt}
 
 Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON (bez bloków kodowych typu \`\`\`json):
 {
-  "nazwa": "Precyzyjna nazwa przedmiotu, jego styl, epoka oraz przewidywane pochodzenie",
-  "cena": "Szacowana wartość rynkowa (np. 250 - 450 PLN lub £50 - £90)",
-  "historia": "Ekspercka analiza rzeczoznawcy: materiał, technika wykonania, cechy stylu, patyna, ocena rzadkości i unikalne detale."
+  "nazwa": "Nazwa, styl, epoka i pochodzenie (max 1 zdanie)",
+  "cena": "Krótkie widełki rynkowe (np. 250 - 450 PLN lub £50 - £90)",
+  "historia": "Zwięzła analiza (4–6 zdań, max 120 słów): materiał, technika, styl, patyna, rzadkość i detale."
 }`;
 
   const response = await fetch(getApiEndpoint(), {
@@ -258,7 +262,7 @@ Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON (bez bloków kodowych typ
     responseData = JSON.parse(rawBody);
   } catch (e) {
     throw new Error(
-      `Niepoprawna odpowiedź serwera (HTTP ${response.status}): ${rawBody.slice(0, 200)}`
+      `Niepoprawna odpowiedź serwera (HTTP ${response.status}): ${rawBody.slice(0, 200)}`,
     );
   }
 
@@ -266,14 +270,14 @@ Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON (bez bloków kodowych typ
     throw new Error(
       responseData.error?.message ||
         responseData.message ||
-        `Błąd API HTTP ${response.status}`
+        `Błąd API HTTP ${response.status}`,
     );
   }
 
   let textResponse = "";
   if (responseData.content && Array.isArray(responseData.content)) {
     const textBlock = responseData.content.find(
-      (block) => block.type === "text"
+      (block) => block.type === "text",
     );
     if (textBlock && textBlock.text) {
       textResponse = textBlock.text;
@@ -294,7 +298,7 @@ Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON (bez bloków kodowych typ
 
   if (start === -1 || end === -1) {
     throw new Error(
-      "Odpowiedź nie zawiera poprawnego JSON-a. Surowy tekst: " + textResponse
+      "Odpowiedź nie zawiera poprawnego JSON-a. Surowy tekst: " + textResponse,
     );
   }
 
@@ -308,7 +312,7 @@ Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON (bez bloków kodowych typ
     const nazwaMatch = jsonString.match(/"nazwa"\s*:\s*"((?:[^"\\]|\\.)*)"/);
     const cenaMatch = jsonString.match(/"cena"\s*:\s*"((?:[^"\\]|\\.)*)"/);
     const historiaMatch = jsonString.match(
-      /"historia"\s*:\s*"((?:[^"\\]|\\.)*)"/
+      /"historia"\s*:\s*"((?:[^"\\]|\\.)*)"/,
     );
 
     if (nazwaMatch && cenaMatch && historiaMatch) {
@@ -327,7 +331,7 @@ function formatAnalysisForExport(data) {
   const lang = data.lang === "en" ? "en" : "pl";
   const t = translations[lang];
   const dateFormatted = new Date(data.timestamp || Date.now()).toLocaleString(
-    lang === "pl" ? "pl-PL" : "en-GB"
+    lang === "pl" ? "pl-PL" : "en-GB",
   );
 
   if (lang === "en") {

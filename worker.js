@@ -9,15 +9,17 @@ function extractText(apiData) {
     return "";
   }
   return apiData.content
-    .filter((item) => item && item.type === "text" && typeof item.text === "string")
+    .filter(
+      (item) => item && item.type === "text" && typeof item.text === "string",
+    )
     .map((item) => item.text)
     .join("\n");
 }
 
 function normalizeMaxTokens(rawMaxTokens) {
-  const defaultTokens = 900;
+  const defaultTokens = 1500;
   const minTokens = 256;
-  const maxTokens = 1500;
+  const maxTokens = 2000;
   if (typeof rawMaxTokens !== "number" || !Number.isFinite(rawMaxTokens)) {
     return defaultTokens;
   }
@@ -43,18 +45,26 @@ export default {
         }),
         {
           status: 200,
-          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" },
-        }
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json; charset=utf-8",
+          },
+        },
       );
     }
 
     if (request.method !== "POST" || url.pathname !== "/api/analyze") {
       return new Response(
-        JSON.stringify({ error: { message: "Nieprawidłowy endpoint lub metoda." } }),
+        JSON.stringify({
+          error: { message: "Nieprawidłowy endpoint lub metoda." },
+        }),
         {
           status: 404,
-          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" },
-        }
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json; charset=utf-8",
+          },
+        },
       );
     }
 
@@ -68,8 +78,11 @@ export default {
         }),
         {
           status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" },
-        }
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json; charset=utf-8",
+          },
+        },
       );
     }
 
@@ -92,15 +105,18 @@ export default {
         payload.system = systemPrompt;
       }
 
-      const anthropicResponse = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": env.ANTHROPIC_API_KEY,
-          "anthropic-version": "2023-06-01",
+      const anthropicResponse = await fetch(
+        "https://api.anthropic.com/v1/messages",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": env.ANTHROPIC_API_KEY,
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify(payload),
         },
-        body: JSON.stringify(payload),
-      });
+      );
 
       const data = await anthropicResponse.json();
 
@@ -110,7 +126,10 @@ export default {
           `Błąd API Anthropic (${anthropicResponse.status})`;
         return new Response(JSON.stringify({ error: { message } }), {
           status: anthropicResponse.status,
-          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" },
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json; charset=utf-8",
+          },
         });
       }
 
@@ -122,8 +141,11 @@ export default {
         }),
         {
           status: 200,
-          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" },
-        }
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json; charset=utf-8",
+          },
+        },
       );
     } catch (err) {
       return new Response(
@@ -134,8 +156,11 @@ export default {
         }),
         {
           status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8" },
-        }
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json; charset=utf-8",
+          },
+        },
       );
     }
   },
