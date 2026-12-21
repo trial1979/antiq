@@ -1,6 +1,6 @@
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
 
@@ -36,6 +36,23 @@ export default {
 
     if (url.pathname === "/favicon.ico") {
       return new Response(null, { status: 204, headers: corsHeaders });
+    }
+
+    if (request.method === "GET" && url.pathname === "/") {
+      return new Response(
+        JSON.stringify({
+          status: "ok",
+          endpoint: "/api/analyze",
+          note: "Backend Antiq działa. Wyślij POST na /api/analyze lub otwórz front w osobnym projekcie.",
+        }),
+        {
+          status: 200,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json; charset=utf-8",
+          },
+        },
+      );
     }
 
     if (request.method === "GET" && url.pathname === "/api/analyze") {
