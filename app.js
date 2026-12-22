@@ -5,6 +5,7 @@ const translations = {
     galleryBtn: "🖼️ Galeria / dysk",
     scanHint: "Lub przeciągnij i upuść zdjęcie tutaj",
     invalidFile: "Wybierz plik graficzny (JPG, PNG, WEBP).",
+    tldrTitle: "Skrótowy opis i wycena",
     aboutTitle: "O przedmiocie",
     priceTitle: "Szacowana cena rynkowa",
     historyTitle: "Szczegóły wyceny",
@@ -16,6 +17,7 @@ const translations = {
     downloadedMsg: "Pobrano raport .txt.",
     nothingToExport: "Brak gotowego opisu do wyeksportowania.",
     copyError: "Nie udało się skopiować do schowka.",
+    defaultTldr: "Krótki werdykt i widełki pojawią się po analizie.",
     defaultName: "Przedmiot antyczny",
     defaultPrice: "Do wyceny indywidualnej",
     defaultHistory: "Brak opisu historii.",
@@ -28,6 +30,7 @@ const translations = {
     galleryBtn: "🖼️ Gallery / disk",
     scanHint: "Or drag and drop an image here",
     invalidFile: "Please select an image file (JPG, PNG, WEBP).",
+    tldrTitle: "Quick Summary & Value",
     aboutTitle: "About Item",
     priceTitle: "Estimated Market Value",
     historyTitle: "Appraisal Breakdown",
@@ -39,6 +42,7 @@ const translations = {
     downloadedMsg: "Downloaded .txt report.",
     nothingToExport: "No completed analysis available to export.",
     copyError: "Could not copy to clipboard.",
+    defaultTldr: "Quick verdict and range will appear after analysis.",
     defaultName: "Antique object",
     defaultPrice: "Requires individual appraisal",
     defaultHistory: "No history analysis available.",
@@ -74,6 +78,8 @@ function applyLanguageTexts() {
   document.getElementById("btn-camera").innerText = t.cameraBtn;
   document.getElementById("btn-gallery").innerText = t.galleryBtn;
   document.getElementById("ui-scan-hint").innerText = t.scanHint;
+  const tldrLabel = document.getElementById("ui-tldr-label");
+  if (tldrLabel) tldrLabel.innerText = t.tldrTitle;
   document.getElementById("ui-title-label").innerText = t.aboutTitle;
   document.getElementById("ui-price-label").innerText = t.priceTitle;
   document.getElementById("ui-history-label").innerText = t.historyTitle;
@@ -141,6 +147,15 @@ function handleImageSelection(event) {
   event.target.value = "";
 }
 
+function safeText(value) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value).trim();
+  }
+  return "";
+}
+
 function getFieldLabels(lang) {
   if (lang === "en") {
     return {
@@ -171,8 +186,23 @@ function buildHistoryRows(result, labels) {
     [labels.check, result.co_sprawdzic],
     [labels.verdict, result.werdykt],
   ]
-    .map(([label, value]) => [label, value ? String(value).trim() : ""])
+    .map(([label, value]) => [label, safeText(value)])
     .filter(([, value]) => value.length > 0);
+}
+
+function isGraphicResult(result) {
+  const blob = [
+    safeText(result.nazwa),
+    safeText(result.kategoria),
+    safeText(result.tldr),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return (
+    blob.includes("grafik") ||
+    blob.includes("non-antique") ||
+    blob.includes("digital graphic")
+  );
 }
 
 function renderHistoryBreakdown(container, result, labels, fallbackText) {
@@ -202,6 +232,56 @@ function renderHistoryBreakdown(container, result, labels, fallbackText) {
   });
 }
 
+function setTldrState(text, isGraphic = false) {
+  const tldrEl = document.getElementById("res-tldr");
+  const tldrCard = document.getElementById("tldr-card");
+  if (tldrEl) {
+    tldrEl.innerText = text;
+  }
+  if (tldrCard) {
+    tldrCard.classList.toggle("is-graphic", Boolean(isGraphic));
+  }
+}
+
+function renderAnalysisState(mode, payload = {}) {
+  const t = translations[currentLang];
+  const resultsSection = document.getElementById("results-section");
+  const nameEl = document.getElementById("res-name");
+  const priceEl = document.getElementById("res-price");
+  const historyEl = document.getElementById("res-history");
+
+  if (resultsSection) resultsSection.style.display = "block";
+
+  if (mode === "loading") {
+    setTldrState("⏳ ...", false);
+    nameEl.innerText = t.analyzing;
+    priceEl.innerText = "⏳ ...";
+    historyEl.innerHTML = "";
+    historyEl.innerText = "⏳ ...";
+    return;
+  }
+
+  if (mode === "error") {
+    setTldrState("—", false);
+    nameEl.innerText = t.errorTitle;
+    priceEl.innerText = "—";
+    historyEl.innerHTML = "";
+    historyEl.innerText = t.errorPrefix + safeText(payload.message);
+    return;
+  }
+
+  const { result, normalized, labels } = payload;
+  setTldrState(normalized.tldr, isGraphicResult(result));
+  nameEl.innerText = normalized.nazwa;
+  priceEl.innerText = normalized.cena;
+  renderHistoryBreakdown(
+    historyEl,
+    result,
+    labels,
+    safeText(result.historia) || t.defaultHistory,
+  );
+}
+
 // Wspólna funkcja przetwarzania i analizy zdjęcia
 function processImageFile(file) {
   const t = translations[currentLang];
@@ -215,11 +295,7 @@ function processImageFile(file) {
   reader.onload = async function (e) {
     lastAnalysisResult = null;
     setExportStatus("");
-
-    document.getElementById("results-section").style.display = "block";
-    document.getElementById("res-name").innerText = t.analyzing;
-    document.getElementById("res-price").innerText = "⏳ ...";
-    document.getElementById("res-history").innerText = "⏳ ...";
+    renderAnalysisState("loading");
 
     try {
       const base64Image = await resizeImage(e.target.result);
@@ -231,36 +307,30 @@ function processImageFile(file) {
 
       const formattedHistory = rows.length
         ? rows.map(([label, value]) => `${label}: ${value}`).join("\n\n")
-        : (result.historia || t.defaultHistory).trim();
+        : safeText(result.historia) || t.defaultHistory;
+
+      const tldrText =
+        safeText(result.tldr) ||
+        safeText(result.werdykt) ||
+        t.defaultTldr;
 
       const normalized = {
-        nazwa: (result.nazwa || t.defaultName).trim(),
-        cena: (result.cena || t.defaultPrice).trim(),
+        tldr: tldrText,
+        nazwa: safeText(result.nazwa) || t.defaultName,
+        cena: safeText(result.cena) || t.defaultPrice,
         historia: formattedHistory,
         lang: currentLang,
         timestamp: new Date().toISOString(),
       };
 
       lastAnalysisResult = normalized;
-
-      document.getElementById("res-name").innerText = normalized.nazwa;
-      document.getElementById("res-price").innerText = normalized.cena;
-
-      const historyEl = document.getElementById("res-history");
-      renderHistoryBreakdown(
-        historyEl,
-        result,
-        labels,
-        (result.historia || t.defaultHistory).trim(),
-      );
+      renderAnalysisState("success", { result, normalized, labels });
     } catch (error) {
       console.error("Błąd podczas analizy:", error);
       lastAnalysisResult = null;
-      document.getElementById("res-name").innerText = t.errorTitle;
-      document.getElementById("res-price").innerText = "—";
-      document.getElementById("res-history").innerText =
-        t.errorPrefix +
-        (error && error.message ? error.message : String(error));
+      renderAnalysisState("error", {
+        message: error && error.message ? error.message : String(error),
+      });
     }
   };
   reader.readAsDataURL(file);
@@ -288,6 +358,7 @@ CRITICAL IMAGE VERIFICATION RULE:
 Before appraising anything, determine whether the image is a genuine photograph of a physical object.
 If the image is 2D/3D graphic design, an illustration, AI render, screenshot, meme, logo, digital sketch, or flat web graphic:
 - DO NOT appraise it and DO NOT state an era as certain,
+- set "tldr" to "Not a physical object — skip appraisal.",
 - set "nazwa" to "Graphic / non-antique (no physical object)",
 - set "cena" to "No valuation",
 - set "kategoria" to "Digital graphic / non-antique",
@@ -299,6 +370,7 @@ If the image is 2D/3D graphic design, an illustration, AI render, screenshot, me
 
 Return the response EXCLUSIVELY as raw JSON (no markdown fences such as \`\`\`json):
 {
+  "tldr": "1 short mobile summary sentence: verdict + value range (e.g. Skip repro; worth under £80).",
   "nazwa": "Short item name (max 1 line)",
   "cena": "Short market range (e.g. £50 - £90) or No valuation",
   "kategoria": "e.g. Porcelain / Silver / Furniture / Watch",
@@ -318,6 +390,7 @@ ZASADA WERYFIKACJI OBRAZU (KRYTYCZNA):
 Zanim ocenisz obiekt, oceń czy obraz to prawdziwe zdjęcie fizycznego przedmiotu.
 Jeśli obraz jest grafiką 2D/3D, ilustracją, renderem AI, zrzutem ekranu, memem, logotypem, szkicem cyfrowym lub płaską grafiką z internetu:
 - NIE wyceniaj obiektu i NIE podawaj epoki jako pewnej,
+- w polu "tldr" wpisz "To nie jest fizyczny obiekt — pomiń wycenę.",
 - w polu "nazwa" wpisz "Grafika / nie-antyk (brak fizycznego obiektu)",
 - w polu "cena" wpisz "Brak wyceny",
 - w polu "kategoria" wpisz "Grafika cyfrowa / nie-antyk",
@@ -329,6 +402,7 @@ Jeśli obraz jest grafiką 2D/3D, ilustracją, renderem AI, zrzutem ekranu, meme
 
 Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON (bez bloków kodowych typu \`\`\`json):
 {
+  "tldr": "1 krótkie zdanie pod telefon: werdykt + widełki (np. Reprodukcja; brać tylko poniżej 350 PLN).",
   "nazwa": "Krótka nazwa przedmiotu (max 1 linia)",
   "cena": "Krótkie widełki rynkowe (np. 250 - 450 PLN lub £50 - £90) lub Brak wyceny",
   "kategoria": "np. Porcelana / Srebro / Meble / Zegarek",
@@ -338,6 +412,53 @@ Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON (bez bloków kodowych typ
   "co_sprawdzic": "Co sprawdzić na żywo, np. sygnatura, spód, patyna (1–2 krótkie zdania)",
   "werdykt": "Szybki werdykt zakupowy, np. Warto obejrzeć / Brać poniżej X / Ostrożnie (ryzyko kopii)"
 }`;
+}
+
+function normalizeJsonCandidate(raw) {
+  return raw
+    .replace(/```json/gi, "")
+    .replace(/```/g, "")
+    .replace(/,\s*([}\]])/g, "$1")
+    .trim();
+}
+
+function parseFallbackFields(text) {
+  const extract = (key) => {
+    const doubleQuoted = text.match(
+      new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`, "i"),
+    );
+    if (doubleQuoted) {
+      return doubleQuoted[1].replace(/\\"/g, '"').replace(/\\n/g, "\n");
+    }
+    const singleQuoted = text.match(
+      new RegExp(`'${key}'\\s*:\\s*'((?:[^'\\\\]|\\\\.)*)'`, "i"),
+    );
+    if (singleQuoted) {
+      return singleQuoted[1].replace(/\\'/g, "'").replace(/\\n/g, "\n");
+    }
+    const unclosed = text.match(
+      new RegExp(`"${key}"\\s*:\\s*"([^"\\r\\n]+)`, "i"),
+    );
+    return unclosed ? unclosed[1].replace(/\\n/g, "\n") : "";
+  };
+
+  const fallback = {
+    tldr: extract("tldr"),
+    nazwa: extract("nazwa"),
+    cena: extract("cena"),
+    kategoria: extract("kategoria"),
+    okres: extract("okres"),
+    pochodzenie: extract("pochodzenie"),
+    stan_ryzyka: extract("stan_ryzyka"),
+    co_sprawdzic: extract("co_sprawdzic"),
+    werdykt: extract("werdykt"),
+    historia: extract("historia"),
+  };
+
+  const hasAnyValue = Object.values(fallback).some(
+    (v) => safeText(v).length > 0,
+  );
+  return hasAnyValue ? fallback : null;
 }
 
 // Komunikacja z backendem Antiq (/api/analyze lub skonfigurowanym endpointem)
@@ -410,52 +531,32 @@ async function analyzeImageWithAI(base64Image) {
     throw new Error("API nie zwróciło odpowiedzi tekstowej.");
   }
 
-  const cleanedText = textResponse
-    .replace(/```json/gi, "")
-    .replace(/```/g, "")
-    .trim();
-
+  const cleanedText = normalizeJsonCandidate(textResponse);
   const start = cleanedText.indexOf("{");
   const end = cleanedText.lastIndexOf("}");
-
-  if (start === -1 || end === -1) {
-    throw new Error(
-      "Odpowiedź nie zawiera poprawnego JSON-a. Surowy tekst: " + textResponse,
-    );
-  }
-
-  const jsonString = cleanedText.slice(start, end + 1);
+  const jsonString =
+    start !== -1 && end !== -1 && end > start
+      ? cleanedText.slice(start, end + 1)
+      : cleanedText;
 
   try {
-    return JSON.parse(jsonString);
-  } catch (parseError) {
-    console.warn("Uruchamiam parsowanie awaryjne...");
-
-    const extract = (key) => {
-      const m = jsonString.match(
-        new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`),
-      );
-      return m ? m[1].replace(/\\"/g, '"').replace(/\\n/g, "\n") : "";
-    };
-
-    const fallback = {
-      nazwa: extract("nazwa"),
-      cena: extract("cena"),
-      kategoria: extract("kategoria"),
-      okres: extract("okres"),
-      pochodzenie: extract("pochodzenie"),
-      stan_ryzyka: extract("stan_ryzyka"),
-      co_sprawdzic: extract("co_sprawdzic"),
-      werdykt: extract("werdykt"),
-      historia: extract("historia"),
-    };
-
-    if (fallback.nazwa || fallback.kategoria || fallback.werdykt) {
-      return fallback;
+    const parsed = JSON.parse(jsonString);
+    if (parsed && typeof parsed === "object") {
+      return parsed;
     }
-
-    throw new Error("Błąd parsowania JSON-a: " + parseError.message);
+  } catch (parseError) {
+    console.warn("Uruchamiam parsowanie awaryjne...", parseError.message);
   }
+
+  const fallback = parseFallbackFields(jsonString);
+  if (fallback) {
+    return fallback;
+  }
+
+  throw new Error(
+    "Odpowiedź nie zawiera poprawnego JSON-a. Surowy tekst: " +
+      textResponse.slice(0, 250),
+  );
 }
 
 function formatAnalysisForExport(data) {
@@ -470,14 +571,17 @@ function formatAnalysisForExport(data) {
       "ANTIQ — AI ANTIQUE APPRAISAL",
       `Date: ${dateFormatted}`,
       "",
+      `${t.tldrTitle}:`,
+      safeText(data.tldr) || t.defaultTldr,
+      "",
       `${t.aboutTitle}:`,
-      data.nazwa,
+      safeText(data.nazwa) || t.defaultName,
       "",
       `${t.priceTitle}:`,
-      data.cena,
+      safeText(data.cena) || t.defaultPrice,
       "",
       `${t.historyTitle}:`,
-      data.historia,
+      safeText(data.historia) || t.defaultHistory,
       "",
     ].join("\n");
   }
@@ -486,14 +590,17 @@ function formatAnalysisForExport(data) {
     "ANTIQ — EKSPERTYZA ANTYKU AI",
     `Data: ${dateFormatted}`,
     "",
+    `${t.tldrTitle}:`,
+    safeText(data.tldr) || t.defaultTldr,
+    "",
     `${t.aboutTitle}:`,
-    data.nazwa,
+    safeText(data.nazwa) || t.defaultName,
     "",
     `${t.priceTitle}:`,
-    data.cena,
+    safeText(data.cena) || t.defaultPrice,
     "",
     `${t.historyTitle}:`,
-    data.historia,
+    safeText(data.historia) || t.defaultHistory,
     "",
   ].join("\n");
 }
@@ -536,7 +643,7 @@ async function copyAnalysisText() {
 
 function sanitizeFilenamePart(str) {
   return (
-    (str || "antiq-ekspertyza")
+    (safeText(str) || "antiq-ekspertyza")
       .toLowerCase()
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")

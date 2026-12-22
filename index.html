@@ -1,12 +1,15 @@
 <!DOCTYPE html>
 <html lang="pl">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Antiq – AI Antique Identifier</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏛️</text></svg>">
+    <link rel="icon"
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏛️</text></svg>">
     <link rel="stylesheet" href="style.css?v=2.2">
 </head>
+
 <body>
 
     <div class="app-container">
@@ -30,20 +33,12 @@
             <p class="scanner-text" id="ui-scan-prompt">Fotografuj i eksploruj z Antiq</p>
 
             <div class="scan-actions">
-                <button
-                    type="button"
-                    class="btn-scan"
-                    id="btn-camera"
-                    onclick="document.getElementById('file-input-camera').click()"
-                >
+                <button type="button" class="btn-scan" id="btn-camera"
+                    onclick="document.getElementById('file-input-camera').click()">
                     📷 Zrób zdjęcie
                 </button>
-                <button
-                    type="button"
-                    class="btn-scan btn-scan-secondary"
-                    id="btn-gallery"
-                    onclick="document.getElementById('file-input-gallery').click()"
-                >
+                <button type="button" class="btn-scan btn-scan-secondary" id="btn-gallery"
+                    onclick="document.getElementById('file-input-gallery').click()">
                     🖼️ Galeria / dysk
                 </button>
             </div>
@@ -51,13 +46,20 @@
             <p class="scanner-hint" id="ui-scan-hint">Lub przeciągnij i upuść zdjęcie tutaj</p>
 
             <!-- Ukryte inputy -->
-            <input type="file" id="file-input-camera" accept="image/*" capture="environment" style="display: none;" onchange="handleImageSelection(event)">
-            <input type="file" id="file-input-gallery" accept="image/*" style="display: none;" onchange="handleImageSelection(event)">
+            <input type="file" id="file-input-camera" accept="image/*" capture="environment" style="display: none;"
+                onchange="handleImageSelection(event)">
+            <input type="file" id="file-input-gallery" accept="image/*" style="display: none;"
+                onchange="handleImageSelection(event)">
         </div>
 
         <!-- Sekcja wyników -->
         <div id="results-section" style="display: none;">
             <img id="image-preview" class="preview-img" alt="Zeskanowany antyk">
+
+            <div class="card card-tldr" id="tldr-card">
+                <h3 id="ui-tldr-label">Skrótowy opis i wycena</h3>
+                <p id="res-tldr">-</p>
+            </div>
 
             <div class="card">
                 <h3 id="ui-title-label">O przedmiocie</h3>
@@ -70,8 +72,8 @@
             </div>
 
             <div class="card">
-                <h3 id="ui-history-label">Historia i analiza stylu</h3>
-                <p id="res-history">-</p>
+                <h3 id="ui-history-label">Szczegóły wyceny</h3>
+                <div id="res-history">-</div>
             </div>
 
             <!-- Eksport opisu -->
@@ -79,7 +81,8 @@
                 <button type="button" class="btn-export" id="btn-copy" onclick="copyAnalysisText()">
                     📋 Kopiuj opis
                 </button>
-                <button type="button" class="btn-export btn-export-secondary" id="btn-download" onclick="downloadAnalysisTxt()">
+                <button type="button" class="btn-export btn-export-secondary" id="btn-download"
+                    onclick="downloadAnalysisTxt()">
                     ⬇️ Pobierz .txt
                 </button>
             </div>
@@ -88,6 +91,7 @@
     </div>
 
     <script src="config.js?v=1797363003"></script>
-    <script src="app.js?v=1797363004"></script>
+    <script src="app.js?v=1797363006"></script>
 </body>
+
 </html>
