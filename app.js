@@ -7,7 +7,7 @@ const translations = {
     invalidFile: "Wybierz plik graficzny (JPG, PNG, WEBP).",
     aboutTitle: "O przedmiocie",
     priceTitle: "Szacowana cena rynkowa",
-    historyTitle: "Historia i analiza stylu",
+    historyTitle: "Szczegóły wyceny",
     analyzing: "Analizowanie antyku przez Antiq AI...",
     copyBtn: "📋 Kopiuj opis",
     copiedBtn: "✅ Skopiowano",
@@ -30,7 +30,7 @@ const translations = {
     invalidFile: "Please select an image file (JPG, PNG, WEBP).",
     aboutTitle: "About Item",
     priceTitle: "Estimated Market Value",
-    historyTitle: "History & Style Analysis",
+    historyTitle: "Appraisal Breakdown",
     analyzing: "Analyzing antique via Antiq AI...",
     copyBtn: "📋 Copy description",
     copiedBtn: "✅ Copied",
@@ -141,6 +141,67 @@ function handleImageSelection(event) {
   event.target.value = "";
 }
 
+function getFieldLabels(lang) {
+  if (lang === "en") {
+    return {
+      cat: "Category",
+      era: "Period / Era",
+      origin: "Origin",
+      cond: "Condition & risks",
+      check: "What to check in person",
+      verdict: "Buying verdict",
+    };
+  }
+  return {
+    cat: "Kategoria",
+    era: "Okres / Epoka",
+    origin: "Pochodzenie",
+    cond: "Stan i ryzyka",
+    check: "Co sprawdzić na żywo",
+    verdict: "Szybki werdykt zakupowy",
+  };
+}
+
+function buildHistoryRows(result, labels) {
+  return [
+    [labels.cat, result.kategoria],
+    [labels.era, result.okres],
+    [labels.origin, result.pochodzenie],
+    [labels.cond, result.stan_ryzyka],
+    [labels.check, result.co_sprawdzic],
+    [labels.verdict, result.werdykt],
+  ]
+    .map(([label, value]) => [label, value ? String(value).trim() : ""])
+    .filter(([, value]) => value.length > 0);
+}
+
+function renderHistoryBreakdown(container, result, labels, fallbackText) {
+  const rows = buildHistoryRows(result, labels);
+  container.innerHTML = "";
+
+  if (!rows.length) {
+    const p = document.createElement("p");
+    p.style.margin = "0";
+    p.style.lineHeight = "1.5";
+    p.textContent = fallbackText;
+    container.appendChild(p);
+    return;
+  }
+
+  rows.forEach(([label, value], index) => {
+    const p = document.createElement("p");
+    p.style.margin = index === rows.length - 1 ? "0" : "0 0 14px 0";
+    p.style.lineHeight = "1.5";
+
+    const strong = document.createElement("strong");
+    strong.textContent = `${label}: `;
+
+    p.appendChild(strong);
+    p.appendChild(document.createTextNode(value));
+    container.appendChild(p);
+  });
+}
+
 // Wspólna funkcja przetwarzania i analizy zdjęcia
 function processImageFile(file) {
   const t = translations[currentLang];
@@ -165,10 +226,17 @@ function processImageFile(file) {
       document.getElementById("image-preview").src = base64Image;
 
       const result = await analyzeImageWithAI(base64Image);
+      const labels = getFieldLabels(currentLang);
+      const rows = buildHistoryRows(result, labels);
+
+      const formattedHistory = rows.length
+        ? rows.map(([label, value]) => `${label}: ${value}`).join("\n\n")
+        : (result.historia || t.defaultHistory).trim();
+
       const normalized = {
         nazwa: (result.nazwa || t.defaultName).trim(),
         cena: (result.cena || t.defaultPrice).trim(),
-        historia: (result.historia || t.defaultHistory).trim(),
+        historia: formattedHistory,
         lang: currentLang,
         timestamp: new Date().toISOString(),
       };
@@ -177,7 +245,14 @@ function processImageFile(file) {
 
       document.getElementById("res-name").innerText = normalized.nazwa;
       document.getElementById("res-price").innerText = normalized.cena;
-      document.getElementById("res-history").innerText = normalized.historia;
+
+      const historyEl = document.getElementById("res-history");
+      renderHistoryBreakdown(
+        historyEl,
+        result,
+        labels,
+        (result.historia || t.defaultHistory).trim(),
+      );
     } catch (error) {
       console.error("Błąd podczas analizy:", error);
       lastAnalysisResult = null;
@@ -206,7 +281,7 @@ function getApiEndpoint() {
 function buildSystemPrompt(lang) {
   if (lang === "en") {
     return `You are an accomplished appraiser and expert in antiques, fine art, and curiosities.
-Your analyses are precise, refined, and concise.
+Your analyses are precise, concise, and practical for buyers and collectors.
 Answer exclusively in English.
 
 CRITICAL IMAGE VERIFICATION RULE:
@@ -215,18 +290,28 @@ If the image is 2D/3D graphic design, an illustration, AI render, screenshot, me
 - DO NOT appraise it and DO NOT state an era as certain,
 - set "nazwa" to "Graphic / non-antique (no physical object)",
 - set "cena" to "No valuation",
-- in "historia", briefly explain (1-2 sentences) that this is digital/graphic material rather than a photograph of an antique.
+- set "kategoria" to "Digital graphic / non-antique",
+- set "okres" to "N/A",
+- set "pochodzenie" to "N/A",
+- set "stan_ryzyka" to "Digital file, not a physical object.",
+- set "co_sprawdzic" to "Upload a real photo of the physical item.",
+- set "werdykt" to "Skip (not an antique).".
 
 Return the response EXCLUSIVELY as raw JSON (no markdown fences such as \`\`\`json):
 {
-  "nazwa": "Name, style, era, and origin (max 1 sentence) or graphic notice",
+  "nazwa": "Short item name (max 1 line)",
   "cena": "Short market range (e.g. £50 - £90) or No valuation",
-  "historia": "Concise analysis (4-6 sentences, max 120 words): material, technique, style, patina, rarity, and details — or a brief explanation that it is a graphic."
+  "kategoria": "e.g. Porcelain / Silver / Furniture / Watch",
+  "okres": "Estimated period / era (max 1 line)",
+  "pochodzenie": "Likely country / region / manufactory",
+  "stan_ryzyka": "Visible condition & main risks (1-2 short sentences)",
+  "co_sprawdzic": "What to verify in person, e.g. maker's mark, base, patina (1-2 short sentences)",
+  "werdykt": "Quick buying verdict: e.g. Worth checking / Buy below £X / Caution (repro risk)"
 }`;
   }
 
   return `Jesteś wybitnym rzeczoznawcą i ekspertem ds. antyków, dzieł sztuki oraz osobliwości.
-Twoje analizy są precyzyjne, eleganckie i zwięzłe.
+Twoje analizy są precyzyjne, zwięzłe i praktyczne dla kupujących i kolekcjonerów.
 Odpowiedz wyłącznie w języku polskim.
 
 ZASADA WERYFIKACJI OBRAZU (KRYTYCZNA):
@@ -235,13 +320,23 @@ Jeśli obraz jest grafiką 2D/3D, ilustracją, renderem AI, zrzutem ekranu, meme
 - NIE wyceniaj obiektu i NIE podawaj epoki jako pewnej,
 - w polu "nazwa" wpisz "Grafika / nie-antyk (brak fizycznego obiektu)",
 - w polu "cena" wpisz "Brak wyceny",
-- w polu "historia" krótko (1–2 zdania) wyjaśnij, że to materiał graficzny/cyfrowy, a nie fotografia antyku.
+- w polu "kategoria" wpisz "Grafika cyfrowa / nie-antyk",
+- w polu "okres" wpisz "Nie dotyczy",
+- w polu "pochodzenie" wpisz "Nie dotyczy",
+- w polu "stan_ryzyka" wpisz "Plik graficzny, brak obiektu fizycznego.",
+- w polu "co_sprawdzic" wpisz "Wgraj prawdziwe zdjęcie przedmiotu.",
+- w polu "werdykt" wpisz "Pominąć (to nie jest antyk).".
 
 Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON (bez bloków kodowych typu \`\`\`json):
 {
-  "nazwa": "Nazwa, styl, epoka i pochodzenie (max 1 zdanie) lub informacja o grafice",
+  "nazwa": "Krótka nazwa przedmiotu (max 1 linia)",
   "cena": "Krótkie widełki rynkowe (np. 250 - 450 PLN lub £50 - £90) lub Brak wyceny",
-  "historia": "Zwięzła analiza (4–6 zdań, max 120 słów): materiał, technika, styl, patyna, rzadkość i detale — albo krótkie wyjaśnienie, że to grafika."
+  "kategoria": "np. Porcelana / Srebro / Meble / Zegarek",
+  "okres": "Szacowany okres / epoka (max 1 linia)",
+  "pochodzenie": "Prawdopodobny kraj / region / wytwórnia",
+  "stan_ryzyka": "Widoczny stan i główne ryzyka (1–2 krótkie zdania)",
+  "co_sprawdzic": "Co sprawdzić na żywo, np. sygnatura, spód, patyna (1–2 krótkie zdania)",
+  "werdykt": "Szybki werdykt zakupowy, np. Warto obejrzeć / Brać poniżej X / Ostrożnie (ryzyko kopii)"
 }`;
 }
 
@@ -336,18 +431,27 @@ async function analyzeImageWithAI(base64Image) {
   } catch (parseError) {
     console.warn("Uruchamiam parsowanie awaryjne...");
 
-    const nazwaMatch = jsonString.match(/"nazwa"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-    const cenaMatch = jsonString.match(/"cena"\s*:\s*"((?:[^"\\]|\\.)*)"/);
-    const historiaMatch = jsonString.match(
-      /"historia"\s*:\s*"((?:[^"\\]|\\.)*)"/,
-    );
+    const extract = (key) => {
+      const m = jsonString.match(
+        new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"`),
+      );
+      return m ? m[1].replace(/\\"/g, '"').replace(/\\n/g, "\n") : "";
+    };
 
-    if (nazwaMatch && cenaMatch && historiaMatch) {
-      return {
-        nazwa: nazwaMatch[1].replace(/\\"/g, '"').replace(/\\n/g, "\n"),
-        cena: cenaMatch[1].replace(/\\"/g, '"').replace(/\\n/g, "\n"),
-        historia: historiaMatch[1].replace(/\\"/g, '"').replace(/\\n/g, "\n"),
-      };
+    const fallback = {
+      nazwa: extract("nazwa"),
+      cena: extract("cena"),
+      kategoria: extract("kategoria"),
+      okres: extract("okres"),
+      pochodzenie: extract("pochodzenie"),
+      stan_ryzyka: extract("stan_ryzyka"),
+      co_sprawdzic: extract("co_sprawdzic"),
+      werdykt: extract("werdykt"),
+      historia: extract("historia"),
+    };
+
+    if (fallback.nazwa || fallback.kategoria || fallback.werdykt) {
+      return fallback;
     }
 
     throw new Error("Błąd parsowania JSON-a: " + parseError.message);
