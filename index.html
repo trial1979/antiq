@@ -7,7 +7,7 @@
     <title>Antiq – AI Antique Identifier</title>
     <link rel="icon"
         href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏛️</text></svg>">
-    <link rel="stylesheet" href="style.css?v=2.5">
+    <link rel="stylesheet" href="style.css?v=2.8">
 </head>
 
 <body>
@@ -96,13 +96,44 @@
                     <div id="res-history">-</div>
                 </div>
 
-                <!-- Linki do podobnych ofert (zakupy / porównania) -->
+                <!-- Wizualne dopasowania (bez API) + minilinki -->
                 <div class="card" id="market-links-card" style="display: none;">
                     <div class="market-head">
-                        <h3 id="ui-market-links-label">Podobne oferty</h3>
-                        <span class="market-pill" id="market-region-pill">UK</span>
+                        <h3 id="ui-market-links-label">Wizualne dopasowania (bez API)</h3>
+                        <div class="market-head-right">
+                            <span class="market-pill" id="market-region-pill">UK</span>
+                            <button type="button" class="btn-link-toggle" id="btn-toggle-similar"
+                                onclick="toggleSimilarExpanded()">Pokaż wszystko</button>
+                        </div>
                     </div>
-                    <p class="market-query" id="market-query-preview"></p>
+
+                    <p class="market-query" id="ui-visual-hint">
+                        Zapisz zdjęcie skanu i otwórz Google Lens albo Bing Visual Search, aby wyszukać po obrazie.
+                    </p>
+
+                    <div class="visual-actions">
+                        <button type="button" class="btn-mini" id="btn-save-scan-img" onclick="downloadScanImage()">⬇️
+                            Zapisz zdjęcie do Lens</button>
+                        <a class="market-link" href="https://lens.google.com/" target="_blank"
+                            rel="noopener noreferrer">
+                            <span>Google Lens</span>
+                            <span class="market-link-ext">↗</span>
+                        </a>
+                        <a class="market-link export-span-2" href="https://www.bing.com/visualsearch" target="_blank"
+                            rel="noopener noreferrer">
+                            <span>Bing Visual Search</span>
+                            <span class="market-link-ext">↗</span>
+                        </a>
+                    </div>
+
+                    <div class="market-query-row">
+                        <input type="text" id="market-query-input" class="market-query-input"
+                            aria-label="Fraza wyszukiwania">
+                        <button type="button" class="btn-mini" id="btn-refresh-similar"
+                            onclick="refreshSimilarFromInput()">Szukaj</button>
+                    </div>
+
+                    <div class="similar-strip" id="similar-matches-list"></div>
                     <div class="market-links-grid" id="market-links-list"></div>
                 </div>
 
@@ -266,7 +297,7 @@
     </div>
 
     <script src="config.js?v=1797363003"></script>
-    <script src="app.js?v=1797363009"></script>
+    <script src="app.js?v=1797363012"></script>
 </body>
 
 </html>

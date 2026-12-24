@@ -11,8 +11,13 @@ const translations = {
     aboutTitle: "O przedmiocie",
     priceTitle: "Szacowana cena rynkowa",
     historyTitle: "Szczegóły wyceny",
-    marketLinksTitle: "Podobne oferty",
-    marketQueryPrefix: "Fraza: ",
+    marketLinksTitle: "Wizualne dopasowania (bez API)",
+    visualHint:
+      "Zapisz zdjęcie skanu i otwórz Google Lens albo Bing Visual Search, aby wyszukać po obrazie.",
+    saveImgBtn: "⬇️ Zapisz zdjęcie do Lens",
+    showAllBtn: "Pokaż wszystko",
+    collapseBtn: "Zwiń",
+    searchBtn: "Szukaj",
     analyzing: "Analizowanie antyku przez Antiq AI...",
     copyBtn: "📋 Kopiuj opis",
     copiedBtn: "✅ Skopiowano",
@@ -21,6 +26,7 @@ const translations = {
     sharedMsg: "Udostępniono opis.",
     copiedMsg: "Opis skopiowany do schowka.",
     downloadedMsg: "Pobrano raport .txt.",
+    savedImgMsg: "Pobrano zdjęcie skanu — wrzuć je w Google Lens lub Bing Visual.",
     nothingToExport: "Brak gotowego opisu do wyeksportowania.",
     copyError: "Nie udało się skopiować do schowka.",
     defaultTldr: "Krótki werdykt i widełki pojawią się po analizie.",
@@ -76,8 +82,13 @@ const translations = {
     aboutTitle: "About Item",
     priceTitle: "Estimated Market Value",
     historyTitle: "Appraisal Breakdown",
-    marketLinksTitle: "Similar listings",
-    marketQueryPrefix: "Query: ",
+    marketLinksTitle: "Visual matches (no API)",
+    visualHint:
+      "Save the scan photo and open Google Lens or Bing Visual Search to search by image.",
+    saveImgBtn: "⬇️ Save photo for Lens",
+    showAllBtn: "Show all",
+    collapseBtn: "Show less",
+    searchBtn: "Search",
     analyzing: "Analyzing antique via Antiq AI...",
     copyBtn: "📋 Copy description",
     copiedBtn: "✅ Copied",
@@ -86,6 +97,7 @@ const translations = {
     sharedMsg: "Shared description.",
     copiedMsg: "Description copied to clipboard.",
     downloadedMsg: "Downloaded .txt report.",
+    savedImgMsg: "Saved scan photo — upload it in Google Lens or Bing Visual.",
     nothingToExport: "No completed analysis available to export.",
     copyError: "Could not copy to clipboard.",
     defaultTldr: "Quick verdict and range will appear after analysis.",
@@ -140,13 +152,6 @@ const MARKET_REGION_KEY = "antiq_market_region";
 const ACCOUNT_MODE_KEY = "antiq_account_mode";
 const CHECKLIST_KEY = "antiq_checklist_v1";
 
-// Punkt rozszerzenia pod przyszłe linki afiliacyjne lub zewnętrzne API
-const AFFILIATE_CONFIG = {
-  enabled: false,
-  // przykład na przyszłość:
-  // ebay_uk: (url) => `${url}&campid=TWOJ_CAMPID`
-};
-
 let currentLang =
   localStorage.getItem("app_lang") ||
   (navigator.language && navigator.language.startsWith("pl") ? "pl" : "en");
@@ -162,6 +167,8 @@ let lastAnalysisResult = null;
 let lastAnalysisRaw = null;
 let lastAnalysisImage = "";
 let dbInstance = null;
+let similarExpanded = false;
+let currentCustomQuery = "";
 
 document.addEventListener("DOMContentLoaded", async () => {
   const langSelect = document.getElementById("lang-select");
@@ -197,6 +204,11 @@ function syncAccountPill() {
   setText("account-pill", currentAccountMode === "pro_expert" ? t.pillPro : t.pillFree);
 }
 
+function syncSimilarToggleLabel() {
+  const t = translations[currentLang];
+  setText("btn-toggle-similar", similarExpanded ? t.collapseBtn : t.showAllBtn);
+}
+
 function applyLanguageTexts() {
   const t = translations[currentLang];
   setText("ui-scan-prompt", t.scanPrompt);
@@ -210,6 +222,10 @@ function applyLanguageTexts() {
   setText("ui-price-label", t.priceTitle);
   setText("ui-history-label", t.historyTitle);
   setText("ui-market-links-label", t.marketLinksTitle);
+  setText("ui-visual-hint", t.visualHint);
+  setText("btn-save-scan-img", t.saveImgBtn);
+  setText("btn-refresh-similar", t.searchBtn);
+  syncSimilarToggleLabel();
   setText("btn-copy", t.copyBtn);
   setText("btn-download", t.downloadBtn);
   setText("btn-share", t.shareBtn);
@@ -411,23 +427,21 @@ function getEffectiveMarketRegion() {
   return currentLang === "pl" ? "PL" : "UK";
 }
 
-function applyAffiliateHook(url, platformId) {
-  if (AFFILIATE_CONFIG.enabled && typeof AFFILIATE_CONFIG[platformId] === "function") {
-    return AFFILIATE_CONFIG[platformId](url);
-  }
-  return url;
-}
-
 function buildSearchQuery(result) {
+  if (currentCustomQuery) {
+    return currentCustomQuery.split(" ").slice(0, 7).join(" ");
+  }
+  const visualTags = Array.isArray(result && result.wizual_tagi)
+    ? result.wizual_tagi.slice(0, 2).map(cleanQueryPart).filter(Boolean)
+    : [cleanQueryPart(result && result.wizual_tagi)].filter(Boolean);
+
   const parts = [
     cleanQueryPart(result && result.nazwa),
     cleanQueryPart(result && result.okres),
-    cleanQueryPart(result && result.kategoria),
+    ...visualTags,
   ].filter(Boolean);
 
-  // Ogranicz długość frazy, żeby wyszukiwarki nie odrzucały zbyt szczegółowych zapytań
-  const joined = parts.join(" ").trim();
-  return joined.split(" ").slice(0, 7).join(" ");
+  return parts.join(" ").trim().split(" ").slice(0, 7).join(" ");
 }
 
 function buildMarketLinks(result) {
@@ -445,54 +459,18 @@ function buildMarketLinks(result) {
   const qSlug = encodeURIComponent(query.replace(/\s+/g, "-"));
 
   const ukLinks = [
-    {
-      id: "ebay_uk",
-      label: "eBay UK",
-      url: `https://www.ebay.co.uk/sch/i.html?_nkw=${q}`,
-    },
-    {
-      id: "ebay_uk_sold",
-      label: "eBay Sold",
-      url: `https://www.ebay.co.uk/sch/i.html?_nkw=${q}&LH_Sold=1&LH_Complete=1`,
-    },
-    {
-      id: "etsy_uk",
-      label: "Etsy",
-      url: `https://www.etsy.com/uk/search?q=${q}`,
-    },
-    {
-      id: "vinted_uk",
-      label: "Vinted UK",
-      url: `https://www.vinted.co.uk/catalog?search_text=${q}`,
-    },
-    {
-      id: "gumtree_uk",
-      label: "Gumtree UK",
-      url: `https://www.gumtree.com/search?search_category=all&q=${q}`,
-    },
+    { id: "ebay_uk", label: "eBay UK", url: `https://www.ebay.co.uk/sch/i.html?_nkw=${q}` },
+    { id: "ebay_uk_sold", label: "eBay Sold", url: `https://www.ebay.co.uk/sch/i.html?_nkw=${q}&LH_Sold=1&LH_Complete=1` },
+    { id: "etsy_uk", label: "Etsy", url: `https://www.etsy.com/uk/search?q=${q}` },
+    { id: "vinted_uk", label: "Vinted UK", url: `https://www.vinted.co.uk/catalog?search_text=${q}` },
+    { id: "gumtree_uk", label: "Gumtree UK", url: `https://www.gumtree.com/search?search_category=all&q=${q}` },
   ];
 
   const plLinks = [
-    {
-      id: "allegro",
-      label: "Allegro",
-      url: `https://allegro.pl/listing?string=${q}`,
-    },
-    {
-      id: "olx",
-      label: "OLX",
-      url: `https://www.olx.pl/oferty/q-${qSlug}/`,
-    },
-    {
-      id: "vinted_pl",
-      label: "Vinted PL",
-      url: `https://www.vinted.pl/catalog?search_text=${q}`,
-    },
-    {
-      id: "etsy_pl",
-      label: "Etsy",
-      url: `https://www.etsy.com/search?q=${q}`,
-    },
+    { id: "allegro", label: "Allegro", url: `https://allegro.pl/listing?string=${q}` },
+    { id: "olx", label: "OLX", url: `https://www.olx.pl/oferty/q-${qSlug}/` },
+    { id: "vinted_pl", label: "Vinted PL", url: `https://www.vinted.pl/catalog?search_text=${q}` },
+    { id: "etsy_pl", label: "Etsy", url: `https://www.etsy.com/search?q=${q}` },
   ];
 
   let selected = [];
@@ -500,21 +478,108 @@ function buildMarketLinks(result) {
   else if (region === "PL") selected = plLinks;
   else selected = [...ukLinks, ...plLinks.filter((l) => l.id !== "etsy_pl")];
 
-  return {
-    query,
-    region,
-    links: selected.map((item) => ({
-      ...item,
-      url: applyAffiliateHook(item.url, item.id),
-    })),
+  return { query, region, links: selected };
+}
+
+function getSimilarEndpoint() {
+  return getApiEndpoint().replace(/\/api\/analyze\/?$/, "/api/similar");
+}
+
+function toggleSimilarExpanded() {
+  similarExpanded = !similarExpanded;
+  const strip = document.getElementById("similar-matches-list");
+  if (strip) strip.classList.toggle("is-expanded", similarExpanded);
+  syncSimilarToggleLabel();
+}
+
+function refreshSimilarFromInput() {
+  const input = document.getElementById("market-query-input");
+  const raw = input ? safeText(input.value) : "";
+  currentCustomQuery = raw;
+  const base = {
+    ...(lastAnalysisRaw || {}),
+    nazwa: raw || (lastAnalysisRaw && lastAnalysisRaw.nazwa) || "",
   };
+  renderMarketLinks(base);
+}
+
+function downloadScanImage() {
+  if (!lastAnalysisImage) {
+    setExportStatus(translations[currentLang].nothingToExport);
+    return;
+  }
+  const link = document.createElement("a");
+  link.href = lastAnalysisImage;
+  link.download = `antiq-scan-${sanitizeFilenamePart((lastAnalysisResult && lastAnalysisResult.nazwa) || "item")}.jpg`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setExportStatus(translations[currentLang].savedImgMsg);
+}
+
+function renderSimilarMatches(items) {
+  const strip = document.getElementById("similar-matches-list");
+  if (!strip) return;
+  strip.innerHTML = "";
+  strip.classList.toggle("is-expanded", similarExpanded);
+
+  const validItems = (Array.isArray(items) ? items : []).filter(
+    (item) => item && typeof item.url === "string" && /^https?:\/\//i.test(item.url),
+  );
+  if (!validItems.length) return;
+
+  validItems.forEach((item) => {
+    const a = document.createElement("a");
+    a.className = "similar-card";
+    a.href = item.url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+
+    const title = document.createElement("div");
+    title.className = "similar-title";
+    title.textContent = item.title || item.source || "";
+    a.appendChild(title);
+
+    const meta = document.createElement("div");
+    meta.className = "similar-meta";
+    const left = document.createElement("span");
+    left.textContent = item.price || "—";
+    const right = document.createElement("span");
+    right.textContent = `${item.source || ""} ↗`;
+    meta.appendChild(left);
+    meta.appendChild(right);
+    a.appendChild(meta);
+
+    strip.appendChild(a);
+  });
+}
+
+async function loadSimilarMatches(query, region) {
+  if (!query) {
+    renderSimilarMatches([]);
+    return;
+  }
+  try {
+    const res = await fetch(getSimilarEndpoint(), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        q: query,
+        region: region === "ALL" ? "UK" : region,
+      }),
+    });
+    if (!res.ok) throw new Error("similar failed");
+    const data = await res.json();
+    renderSimilarMatches(data.items || []);
+  } catch {
+    renderSimilarMatches([]);
+  }
 }
 
 function renderMarketLinks(result) {
-  const t = translations[currentLang];
   const card = document.getElementById("market-links-card");
   const list = document.getElementById("market-links-list");
-  const queryEl = document.getElementById("market-query-preview");
+  const inputEl = document.getElementById("market-query-input");
   const pillEl = document.getElementById("market-region-pill");
   if (!card || !list) return;
 
@@ -526,7 +591,9 @@ function renderMarketLinks(result) {
   }
 
   if (pillEl) pillEl.innerText = region === "ALL" ? "UK + PL" : region;
-  if (queryEl) queryEl.innerText = `${t.marketQueryPrefix}${query}`;
+  if (inputEl && document.activeElement !== inputEl) {
+    inputEl.value = query;
+  }
 
   list.innerHTML = "";
   links.forEach((item) => {
@@ -549,6 +616,7 @@ function renderMarketLinks(result) {
   });
 
   card.style.display = "block";
+  loadSimilarMatches(query, region);
 }
 
 function getFieldLabels(lang) {
@@ -672,6 +740,8 @@ function processImageFile(file) {
     lastAnalysisResult = null;
     lastAnalysisRaw = null;
     lastAnalysisImage = "";
+    currentCustomQuery = "";
+    similarExpanded = false;
     setExportStatus("");
     renderAnalysisState("loading");
 
@@ -740,20 +810,6 @@ function buildSystemPrompt(lang, currency, accountMode) {
 Your analyses are precise, concise, and practical for buyers and collectors.
 Answer exclusively in English. Prefer ${currency} for valuation ranges. ${depthHint}
 
-CRITICAL IMAGE VERIFICATION RULE:
-Before appraising anything, determine whether the image is a genuine photograph of a physical object.
-If the image is 2D/3D graphic design, an illustration, AI render, screenshot, meme, logo, digital sketch, or flat web graphic:
-- DO NOT appraise it and DO NOT state an era as certain,
-- set "tldr" to "Not a physical object — skip appraisal.",
-- set "nazwa" to "Graphic / non-antique (no physical object)",
-- set "cena" to "No valuation",
-- set "kategoria" to "Digital graphic / non-antique",
-- set "okres" to "N/A",
-- set "pochodzenie" to "N/A",
-- set "stan_ryzyka" to "Digital file, not a physical object.",
-- set "co_sprawdzic" to "Upload a real photo of the physical item.",
-- set "werdykt" to "Skip (not an antique).".
-
 Return the response EXCLUSIVELY as raw JSON (no markdown fences):
 {
   "tldr": "1 short mobile summary sentence: verdict + value range in ${currency}.",
@@ -762,6 +818,7 @@ Return the response EXCLUSIVELY as raw JSON (no markdown fences):
   "kategoria": "e.g. Porcelain / Silver / Furniture / Watch",
   "okres": "Estimated period / era (max 1 line)",
   "pochodzenie": "Likely country / region / manufactory",
+  "wizual_tagi": ["2-3 short visual traits: color, shape, motif"],
   "stan_ryzyka": "Visible condition & main risks (1-2 short sentences)",
   "co_sprawdzic": "What to verify in person (1-2 short sentences)",
   "werdykt": "Quick buying verdict"
@@ -772,20 +829,6 @@ Return the response EXCLUSIVELY as raw JSON (no markdown fences):
 Twoje analizy są precyzyjne, zwięzłe i praktyczne dla kupujących i kolekcjonerów.
 Odpowiedz wyłącznie w języku polskim. Preferowana waluta wyceny: ${currency}. ${depthHint}
 
-ZASADA WERYFIKACJI OBRAZU (KRYTYCZNA):
-Zanim ocenisz obiekt, oceń czy obraz to prawdziwe zdjęcie fizycznego przedmiotu.
-Jeśli obraz jest grafiką 2D/3D, ilustracją, renderem AI, zrzutem ekranu, memem, logotypem, szkicem cyfrowym lub płaską grafiką z internetu:
-- NIE wyceniaj obiektu i NIE podawaj epoki jako pewnej,
-- w polu "tldr" wpisz "To nie jest fizyczny obiekt — pomiń wycenę.",
-- w polu "nazwa" wpisz "Grafika / nie-antyk (brak fizycznego obiektu)",
-- w polu "cena" wpisz "Brak wyceny",
-- w polu "kategoria" wpisz "Grafika cyfrowa / nie-antyk",
-- w polu "okres" wpisz "Nie dotyczy",
-- w polu "pochodzenie" wpisz "Nie dotyczy",
-- w polu "stan_ryzyka" wpisz "Plik graficzny, brak obiektu fizycznego.",
-- w polu "co_sprawdzic" wpisz "Wgraj prawdziwe zdjęcie przedmiotu.",
-- w polu "werdykt" wpisz "Pominąć (to nie jest antyk).".
-
 Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON:
 {
   "tldr": "1 krótkie zdanie pod telefon: werdykt + widełki w ${currency}.",
@@ -794,6 +837,7 @@ Zwróć odpowiedź WYŁĄCZNIE w czystym formacie JSON:
   "kategoria": "np. Porcelana / Srebro / Meble / Zegarek",
   "okres": "Szacowany okres / epoka (max 1 linia)",
   "pochodzenie": "Prawdopodobny kraj / region / wytwórnia",
+  "wizual_tagi": ["2-3 krótkie cechy wizualne: kolor, kształt, motyw"],
   "stan_ryzyka": "Widoczny stan i główne ryzyka (1–2 krótkie zdania)",
   "co_sprawdzic": "Co sprawdzić na żywo (1–2 krótkie zdania)",
   "werdykt": "Szybki werdykt zakupowy"
@@ -995,7 +1039,6 @@ async function shareAnalysis() {
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
 }
 
-/* INDEXEDDB */
 function openAntiqDb() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -1081,6 +1124,8 @@ async function renderDbList() {
 }
 
 function reopenScan(item) {
+  currentCustomQuery = "";
+  similarExpanded = false;
   lastAnalysisResult = {
     tldr: item.tldr,
     nazwa: item.nazwa,
@@ -1119,7 +1164,6 @@ async function clearAllScans() {
   await renderDbList();
 }
 
-/* MIEJSCA */
 function loadPlaces() {
   try {
     const p = JSON.parse(localStorage.getItem(PLACES_KEY) || "[]");

@@ -26,6 +26,36 @@ function normalizeMaxTokens(rawMaxTokens) {
   return Math.min(Math.max(Math.round(rawMaxTokens), minTokens), maxTokens);
 }
 
+function jsonResponse(payload, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      ...corsHeaders,
+      "Content-Type": "application/json; charset=utf-8",
+      ...extraHeaders,
+    },
+  });
+}
+
+function buildQuickMarketItems(query, region) {
+  const q = encodeURIComponent(query);
+  const qSlug = encodeURIComponent(query.replace(/\s+/g, "-"));
+  if (region === "PL") {
+    return [
+      { title: `${query} — Allegro`, price: "", source: "allegro.pl", url: `https://allegro.pl/listing?string=${q}` },
+      { title: `${query} — OLX`, price: "", source: "olx.pl", url: `https://www.olx.pl/oferty/q-${qSlug}/` },
+      { title: `${query} — Vinted PL`, price: "", source: "vinted.pl", url: `https://www.vinted.pl/catalog?search_text=${q}` },
+      { title: `${query} — Etsy`, price: "", source: "etsy.com", url: `https://www.etsy.com/search?q=${q}` },
+    ];
+  }
+  return [
+    { title: `${query} — eBay UK`, price: "", source: "ebay.co.uk", url: `https://www.ebay.co.uk/sch/i.html?_nkw=${q}` },
+    { title: `${query} — eBay Sold`, price: "", source: "ebay.co.uk", url: `https://www.ebay.co.uk/sch/i.html?_nkw=${q}&LH_Sold=1&LH_Complete=1` },
+    { title: `${query} — Etsy UK`, price: "", source: "etsy.com", url: `https://www.etsy.com/uk/search?q=${q}` },
+    { title: `${query} — Vinted UK`, price: "", source: "vinted.co.uk", url: `https://www.vinted.co.uk/catalog?search_text=${q}` },
+  ];
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -39,67 +69,67 @@ export default {
     }
 
     if (request.method === "GET" && url.pathname === "/") {
-      return new Response(
-        JSON.stringify({
-          status: "ok",
-          endpoint: "/api/analyze",
-          note: "Backend Antiq działa. Wyślij POST na /api/analyze lub otwórz front w osobnym projekcie.",
-        }),
+      return jsonResponse({
+        status: "ok",
+        endpoints: ["/api/analyze", "/api/similar"],
+        note: "Backend Antiq działa.",
+      });
+    }
+
+    if (
+      (request.method === "GET" || request.method === "POST") &&
+      url.pathname === "/api/similar"
+    ) {
+      let q = "";
+      let region = "UK";
+
+      if (request.method === "POST") {
+        const body = await request.json().catch(() => ({}));
+        q = String(body.q || "").trim().slice(0, 120);
+        region = String(body.region || "UK").toUpperCase();
+      } else {
+        q = (url.searchParams.get("q") || "").trim().slice(0, 120);
+        region = (url.searchParams.get("region") || "UK").toUpperCase();
+      }
+
+      if (!q) {
+        return jsonResponse({ items: [], mode: "direct-links" });
+      }
+
+      return jsonResponse(
         {
-          status: 200,
-          headers: {
-            ...corsHeaders,
-            "Content-Type": "application/json; charset=utf-8",
-          },
+          query: q,
+          region,
+          items: buildQuickMarketItems(q, region),
+          mode: "direct-links",
         },
+        200,
+        { "Cache-Control": "public, max-age=21600" },
       );
     }
 
     if (request.method === "GET" && url.pathname === "/api/analyze") {
-      return new Response(
-        JSON.stringify({
-          info: "Endpoint działa. Wyślij żądanie POST ze zdjęciem z aplikacji Antiq.",
-        }),
-        {
-          status: 200,
-          headers: {
-            ...corsHeaders,
-            "Content-Type": "application/json; charset=utf-8",
-          },
-        },
-      );
+      return jsonResponse({
+        info: "Endpoint działa. Wyślij żądanie POST ze zdjęciem z aplikacji Antiq.",
+      });
     }
 
     if (request.method !== "POST" || url.pathname !== "/api/analyze") {
-      return new Response(
-        JSON.stringify({
-          error: { message: "Nieprawidłowy endpoint lub metoda." },
-        }),
-        {
-          status: 404,
-          headers: {
-            ...corsHeaders,
-            "Content-Type": "application/json; charset=utf-8",
-          },
-        },
+      return jsonResponse(
+        { error: { message: "Nieprawidłowy endpoint lub metoda." } },
+        404,
       );
     }
 
     if (!env || !env.ANTHROPIC_API_KEY) {
-      return new Response(
-        JSON.stringify({
+      return jsonResponse(
+        {
           error: {
             message:
               "Brak sekretu ANTHROPIC_API_KEY w Workerze. Uruchom: wrangler secret put ANTHROPIC_API_KEY",
           },
-        }),
-        {
-          status: 500,
-          headers: {
-            ...corsHeaders,
-            "Content-Type": "application/json; charset=utf-8",
-          },
         },
+        500,
       );
     }
 
@@ -141,43 +171,22 @@ export default {
         const message =
           (data && data.error && data.error.message) ||
           `Błąd API Anthropic (${anthropicResponse.status})`;
-        return new Response(JSON.stringify({ error: { message } }), {
-          status: anthropicResponse.status,
-          headers: {
-            ...corsHeaders,
-            "Content-Type": "application/json; charset=utf-8",
-          },
-        });
+        return jsonResponse({ error: { message } }, anthropicResponse.status);
       }
 
       const text = extractText(data);
 
-      return new Response(
-        JSON.stringify({
-          content: [{ type: "text", text }],
-        }),
-        {
-          status: 200,
-          headers: {
-            ...corsHeaders,
-            "Content-Type": "application/json; charset=utf-8",
-          },
-        },
-      );
+      return jsonResponse({
+        content: [{ type: "text", text }],
+      });
     } catch (err) {
-      return new Response(
-        JSON.stringify({
+      return jsonResponse(
+        {
           error: {
             message: err && err.message ? err.message : "Błąd Workera.",
           },
-        }),
-        {
-          status: 500,
-          headers: {
-            ...corsHeaders,
-            "Content-Type": "application/json; charset=utf-8",
-          },
         },
+        500,
       );
     }
   },
