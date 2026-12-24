@@ -7,7 +7,7 @@
     <title>Antiq – AI Antique Identifier</title>
     <link rel="icon"
         href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏛️</text></svg>">
-    <link rel="stylesheet" href="style.css?v=2.2">
+    <link rel="stylesheet" href="style.css?v=2.5">
 </head>
 
 <body>
@@ -16,82 +16,257 @@
         <!-- Nagłówek -->
         <header>
             <div class="brand">
-                <h1 class="logo">Antiq</h1>
-                <span class="tagline">AI Identifier</span>
+                <button type="button" class="brand-btn" onclick="showView('home')">
+                    <h1 class="logo">Antiq</h1>
+                    <span class="tagline">AI Identifier</span>
+                </button>
             </div>
-            <select id="lang-select" onchange="changeLanguage(this.value)">
-                <option value="pl">🇵🇱 PL</option>
-                <option value="en">🇬🇧 EN</option>
-            </select>
+            <div class="header-actions">
+                <button type="button" class="icon-btn" id="btn-guide" onclick="openGuideModal()"
+                    title="Poradnik i checklista" aria-label="Poradnik i checklista">
+                    📋
+                </button>
+                <button type="button" class="icon-btn" id="btn-settings" onclick="openSettingsModal()"
+                    title="Ustawienia" aria-label="Ustawienia">
+                    ⚙️
+                </button>
+            </div>
         </header>
 
-        <!-- Wizjer / Wybór zdjęcia (aparat lub galeria/dysk) -->
-        <div class="scanner-box" id="scanner-box">
-            <div class="scanner-frame">
-                <span class="scanner-icon">🏛️</span>
+        <!-- WIDOK GŁÓWNY -->
+        <main id="view-home" class="view is-active">
+            <div class="scanner-box" id="scanner-box">
+                <div class="scanner-frame">
+                    <span class="scanner-icon">🏛️</span>
+                </div>
+                <p class="scanner-text" id="ui-scan-prompt">Fotografuj i eksploruj z Antiq</p>
+
+                <div class="scan-actions">
+                    <button type="button" class="btn-scan" id="btn-camera"
+                        onclick="document.getElementById('file-input-camera').click()">
+                        📷 Zrób zdjęcie
+                    </button>
+                    <button type="button" class="btn-scan btn-scan-secondary" id="btn-gallery"
+                        onclick="document.getElementById('file-input-gallery').click()">
+                        🖼️ Galeria / dysk
+                    </button>
+                </div>
+
+                <p class="scanner-hint" id="ui-scan-hint">Lub przeciągnij i upuść zdjęcie tutaj</p>
+
+                <input type="file" id="file-input-camera" accept="image/*" capture="environment" style="display: none;"
+                    onchange="handleImageSelection(event)">
+                <input type="file" id="file-input-gallery" accept="image/*" style="display: none;"
+                    onchange="handleImageSelection(event)">
             </div>
-            <p class="scanner-text" id="ui-scan-prompt">Fotografuj i eksploruj z Antiq</p>
 
-            <div class="scan-actions">
-                <button type="button" class="btn-scan" id="btn-camera"
-                    onclick="document.getElementById('file-input-camera').click()">
-                    📷 Zrób zdjęcie
+            <!-- Szybkie wejścia do Bazy i Miejsc -->
+            <div class="hub-row">
+                <button type="button" class="hub-btn" onclick="showView('db')">
+                    <span id="ui-hub-db">Baza</span>
+                    <span class="hub-badge" id="db-count-badge">0</span>
                 </button>
-                <button type="button" class="btn-scan btn-scan-secondary" id="btn-gallery"
-                    onclick="document.getElementById('file-input-gallery').click()">
-                    🖼️ Galeria / dysk
+                <button type="button" class="hub-btn" onclick="showView('places')">
+                    <span id="ui-hub-places">Miejsca</span>
+                    <span class="hub-badge" id="places-count-badge">0</span>
                 </button>
             </div>
 
-            <p class="scanner-hint" id="ui-scan-hint">Lub przeciągnij i upuść zdjęcie tutaj</p>
+            <!-- Sekcja wyników -->
+            <div id="results-section" style="display: none;">
+                <img id="image-preview" class="preview-img" alt="Zeskanowany antyk">
 
-            <!-- Ukryte inputy -->
-            <input type="file" id="file-input-camera" accept="image/*" capture="environment" style="display: none;"
-                onchange="handleImageSelection(event)">
-            <input type="file" id="file-input-gallery" accept="image/*" style="display: none;"
-                onchange="handleImageSelection(event)">
+                <div class="card card-tldr" id="tldr-card">
+                    <h3 id="ui-tldr-label">Skrótowy opis i wycena</h3>
+                    <p id="res-tldr">-</p>
+                </div>
+
+                <div class="card">
+                    <h3 id="ui-title-label">O przedmiocie</h3>
+                    <p id="res-name">-</p>
+                </div>
+
+                <div class="card">
+                    <h3 id="ui-price-label">Szacowana cena rynkowa</h3>
+                    <p id="res-price" class="price-highlight">-</p>
+                </div>
+
+                <div class="card">
+                    <h3 id="ui-history-label">Szczegóły wyceny</h3>
+                    <div id="res-history">-</div>
+                </div>
+
+                <!-- Linki do podobnych ofert (zakupy / porównania) -->
+                <div class="card" id="market-links-card" style="display: none;">
+                    <div class="market-head">
+                        <h3 id="ui-market-links-label">Podobne oferty</h3>
+                        <span class="market-pill" id="market-region-pill">UK</span>
+                    </div>
+                    <p class="market-query" id="market-query-preview"></p>
+                    <div class="market-links-grid" id="market-links-list"></div>
+                </div>
+
+                <div class="export-actions" id="export-actions">
+                    <button type="button" class="btn-export" id="btn-copy" onclick="copyAnalysisText()">
+                        📋 Kopiuj opis
+                    </button>
+                    <button type="button" class="btn-export btn-export-secondary" id="btn-download"
+                        onclick="downloadAnalysisTxt()">
+                        ⬇️ Pobierz .txt
+                    </button>
+                    <button type="button" class="btn-export btn-export-secondary export-span-2" id="btn-share"
+                        onclick="shareAnalysis()">
+                        📤 Udostępnij (WhatsApp / Mail)
+                    </button>
+                </div>
+                <p class="export-status" id="export-status" aria-live="polite"></p>
+            </div>
+        </main>
+
+        <!-- WIDOK BAZY (INDEXEDDB) -->
+        <section id="view-db" class="view">
+            <div class="view-bar">
+                <button type="button" class="btn-export btn-export-secondary btn-compact" onclick="showView('home')"
+                    id="btn-back-db">
+                    ← Skaner
+                </button>
+                <h2 class="view-title" id="ui-db-title">Baza antyków</h2>
+                <button type="button" class="btn-export btn-export-secondary btn-compact" onclick="clearAllScans()"
+                    id="btn-clear-db">
+                    Wyczyść
+                </button>
+            </div>
+            <div id="db-list" class="stack-list"></div>
+        </section>
+
+        <!-- WIDOK MIEJSC (LOCALSTORAGE) -->
+        <section id="view-places" class="view">
+            <div class="view-bar">
+                <button type="button" class="btn-export btn-export-secondary btn-compact" onclick="showView('home')"
+                    id="btn-back-places">
+                    ← Skaner
+                </button>
+                <h2 class="view-title" id="ui-places-title">Miejsca</h2>
+                <span></span>
+            </div>
+
+            <form class="place-form" onsubmit="addPlace(event)">
+                <input type="text" id="place-name" class="field-input" placeholder="Nazwa (np. Barnardo's)" required>
+                <select id="place-type" class="field-select">
+                    <option value="charity">Charity shop</option>
+                    <option value="market">Market / Car boot</option>
+                    <option value="auction">Dom aukcyjny</option>
+                </select>
+                <input type="text" id="place-note" class="field-input" placeholder="Notatka (opcjonalnie)">
+                <button type="submit" class="btn-export" id="btn-add-place">+ Dodaj</button>
+            </form>
+
+            <div id="places-list" class="stack-list"></div>
+        </section>
+    </div>
+
+    <!-- MODAL USTAWIEŃ -->
+    <div id="settings-modal" class="modal-backdrop" hidden onclick="handleBackdropClose(event, 'settings-modal')">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="ui-settings-title">
+            <div class="modal-head">
+                <h3 id="ui-settings-title">Ustawienia</h3>
+                <button type="button" class="icon-btn" onclick="closeSettingsModal()" aria-label="Zamknij">✕</button>
+            </div>
+
+            <div class="setting-item">
+                <span id="ui-set-lang">Język</span>
+                <select id="lang-select" onchange="changeLanguage(this.value)">
+                    <option value="pl">🇵🇱 PL</option>
+                    <option value="en">🇬🇧 EN</option>
+                </select>
+            </div>
+
+            <div class="setting-item">
+                <span id="ui-set-currency">Waluta</span>
+                <select id="currency-select" onchange="changeCurrency(this.value)">
+                    <option value="GBP">GBP (£)</option>
+                    <option value="PLN">PLN (zł)</option>
+                    <option value="EUR">EUR (€)</option>
+                    <option value="USD">USD ($)</option>
+                </select>
+            </div>
+
+            <div class="setting-item">
+                <span id="ui-set-market">Rynek ofert</span>
+                <select id="market-select" onchange="changeMarketRegion(this.value)">
+                    <option value="auto">Auto (wg języka)</option>
+                    <option value="UK">UK (eBay, Etsy, Vinted, Gumtree)</option>
+                    <option value="PL">PL (Allegro, OLX, Vinted, Etsy)</option>
+                    <option value="ALL">UK + PL</option>
+                </select>
+            </div>
+
+            <div class="setting-block">
+                <div class="setting-item setting-item-tight">
+                    <div>
+                        <strong id="ui-set-account-mode">Konto i tryb analizy</strong>
+                        <div class="setting-sub" id="ui-set-account-sub">Podgląd lokalny — test trybu szybkiego (Haiku)
+                            i pełnego (Ekspert)</div>
+                    </div>
+                    <span class="pill" id="account-pill">FREE</span>
+                </div>
+                <select id="account-mode-select" class="field-select field-select-full"
+                    onchange="changeAccountMode(this.value)">
+                    <option value="free_fast">Bezpłatne · Szybki</option>
+                    <option value="pro_expert">Płatne · Ekspert (bez reklam)</option>
+                </select>
+            </div>
+
+            <div class="setting-item">
+                <div>
+                    <strong id="ui-set-contact">Kontakt</strong>
+                    <div class="setting-sub">antiq.tomasz-trade-uk.workers.dev</div>
+                </div>
+                <a class="mail-link" href="mailto:contact@antiq.example?subject=Antiq%20Feedback"
+                    id="ui-mail-link">Mail</a>
+            </div>
         </div>
+    </div>
 
-        <!-- Sekcja wyników -->
-        <div id="results-section" style="display: none;">
-            <img id="image-preview" class="preview-img" alt="Zeskanowany antyk">
-
-            <div class="card card-tldr" id="tldr-card">
-                <h3 id="ui-tldr-label">Skrótowy opis i wycena</h3>
-                <p id="res-tldr">-</p>
+    <!-- MODAL PORADNIKA I CHECKLISTY -->
+    <div id="guide-modal" class="modal-backdrop" hidden onclick="handleBackdropClose(event, 'guide-modal')">
+        <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="ui-guide-title">
+            <div class="modal-head">
+                <h3 id="ui-guide-title">Poradnik i checklista</h3>
+                <button type="button" class="icon-btn" onclick="closeGuideModal()" aria-label="Zamknij">✕</button>
             </div>
 
-            <div class="card">
-                <h3 id="ui-title-label">O przedmiocie</h3>
-                <p id="res-name">-</p>
+            <div class="guide-block">
+                <div class="guide-label" id="ui-guide-photo-label">Jak robić zdjęcia</div>
+                <p id="ui-guide-photo-text">1. Cały obiekt w równym świetle.
+                    2. Sygnatura, spód lub punce z bliska.
+                    3. Widoczne uszkodzenia i łączenia.</p>
             </div>
 
-            <div class="card">
-                <h3 id="ui-price-label">Szacowana cena rynkowa</h3>
-                <p id="res-price" class="price-highlight">-</p>
+            <div class="guide-block">
+                <div class="guide-head-row">
+                    <div class="guide-label" id="ui-guide-check-label">Checklista przed zakupem</div>
+                    <button type="button" class="btn-reset" onclick="resetChecklist()"
+                        id="btn-reset-check">Resetuj</button>
+                </div>
+                <label class="check-row">
+                    <input type="checkbox" data-check="physical" onchange="saveChecklist()">
+                    <span id="ui-check-1">Fizyczny obiekt (nie grafika / reprodukcja)</span>
+                </label>
+                <label class="check-row">
+                    <input type="checkbox" data-check="condition" onchange="saveChecklist()">
+                    <span id="ui-check-2">Stan, naprawy i ubytki pasują do ceny</span>
+                </label>
+                <label class="check-row">
+                    <input type="checkbox" data-check="margin" onchange="saveChecklist()">
+                    <span id="ui-check-3">Zostaje bezpieczny margines po kosztach</span>
+                </label>
             </div>
-
-            <div class="card">
-                <h3 id="ui-history-label">Szczegóły wyceny</h3>
-                <div id="res-history">-</div>
-            </div>
-
-            <!-- Eksport opisu -->
-            <div class="export-actions" id="export-actions">
-                <button type="button" class="btn-export" id="btn-copy" onclick="copyAnalysisText()">
-                    📋 Kopiuj opis
-                </button>
-                <button type="button" class="btn-export btn-export-secondary" id="btn-download"
-                    onclick="downloadAnalysisTxt()">
-                    ⬇️ Pobierz .txt
-                </button>
-            </div>
-            <p class="export-status" id="export-status" aria-live="polite"></p>
         </div>
     </div>
 
     <script src="config.js?v=1797363003"></script>
-    <script src="app.js?v=1797363006"></script>
+    <script src="app.js?v=1797363009"></script>
 </body>
 
 </html>
